@@ -107,6 +107,31 @@ Block rule:
 - Each `--schema-field` starts a new block.
 - `--schema-type`, `--schema-nullable`, `--schema-alias` apply to the latest block.
 
+### Schema alias example (rename output keys)
+
+```bash
+holysheets read find-many \
+  --spreadsheet-id 1E0NPuF242etl5WaEa1A5W90I2NjY5WSBE_0eSkHrZbY \
+  --sheet pokemon \
+  --schema-field name --schema-type string --schema-alias pokemon_name \
+  --schema-field attack --schema-type number --schema-alias atk \
+  --select pokemon_name \
+  --select atk
+```
+
+This maps original columns to custom output keys (for example, `name -> pokemon_name` and `attack -> atk`).
+
+JSON variant (`as`):
+
+```bash
+holysheets read find-many \
+  --spreadsheet-id 1E0NPuF242etl5WaEa1A5W90I2NjY5WSBE_0eSkHrZbY \
+  --sheet pokemon \
+  --schema-json '[{"key":"name","type":"string","as":"pokemon_name"},{"key":"attack","type":"number","as":"atk"}]' \
+  --select pokemon_name \
+  --select atk
+```
+
 ## Where Filters
 
 Supported operators:
