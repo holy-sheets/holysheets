@@ -1,3 +1,11 @@
+## [2.5.2](https://github.com/holy-sheets/holysheets/compare/v2.5.1...v2.5.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **public-read:** build safe, typed visualization queries ([238757a](https://github.com/holy-sheets/holysheets/commit/238757ac08c24d1c1d8c853a0426bba9b1d87916))
+* target the right rows and spreadsheet in authenticated operations ([5306d6d](https://github.com/holy-sheets/holysheets/commit/5306d6dc3bdc48c2080fd46dca024c54663a6db9))
+
 ## [2.5.1](https://github.com/holy-sheets/holysheets/compare/v2.5.0...v2.5.1) (2026-04-04)
 
 
