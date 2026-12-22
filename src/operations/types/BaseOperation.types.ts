@@ -10,6 +10,16 @@ export type OperationConfigs = {
 }
 
 /**
+ * Preconditions checked against the matched rows before an operation reads or
+ * changes them. Checking up front matters for writes: a "unique" delete must
+ * not delete anything when more than one record matches.
+ */
+export interface OperationGuards {
+  throwRecordNotFoundError?: boolean
+  throwMultipleRecordsFoundForUniqueError?: boolean
+}
+
+/**
  * Interface representing the parameters required for an operation.
  *
  * @template RecordType - The type of the records being processed.
@@ -43,8 +53,9 @@ export interface OperationOptions<RecordType> {
   omit?: (keyof RecordType)[]
 }
 
-export interface OperationOptionsWithSlice<RecordType>
-  extends OperationOptions<RecordType> {
+export interface OperationOptionsWithSlice<
+  RecordType
+> extends OperationOptions<RecordType> {
   slice: [start: number, end?: number]
 }
 
@@ -52,10 +63,12 @@ export interface InsertOperationOptions<RecordType> {
   data: RecordType[]
 }
 
-export interface UpdateOperationOptions<RecordType>
-  extends OperationOptionsWithSlice<RecordType> {
+export interface UpdateOperationOptions<
+  RecordType
+> extends OperationOptionsWithSlice<RecordType> {
   data: Partial<RecordType>
 }
 
-export interface DeleteOperationOptions<RecordType>
-  extends OperationOptionsWithSlice<RecordType> {}
+export interface DeleteOperationOptions<
+  RecordType
+> extends OperationOptionsWithSlice<RecordType> {}

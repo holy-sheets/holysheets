@@ -74,12 +74,17 @@ describe('whereFilters', () => {
     expect(whereFilters.contains('this is a demo', 'test')).toBe(false)
   })
 
-  it('search should return true if expected matches value regex', () => {
-    expect(whereFilters.search('test', 'ts is a Test')).toBe(true)
+  it('search should return true if value matches the expected regex', () => {
+    expect(whereFilters.search('Product A', '^Pro.*')).toBe(true)
+    expect(whereFilters.search('this is a Test', 'test')).toBe(true)
   })
 
-  it('search should return false if expected does not match value regex', () => {
-    expect(whereFilters.search('test', 'this is a demo')).toBe(false)
+  it('search should return false if value does not match the expected regex', () => {
+    expect(whereFilters.search('Service A', '^Pro.*')).toBe(false)
+  })
+
+  it('search should not treat the cell value as a regex', () => {
+    expect(whereFilters.search('Service (beta', 'beta')).toBe(true)
   })
 
   it('startsWith should return true if expected starts with value', () => {

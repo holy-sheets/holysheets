@@ -186,7 +186,7 @@ export class GoogleSheetsService implements IGoogleSheetsService {
 
   async appendValues(
     sheetName: string,
-    values: string[][] = [[]]
+    values: (string | null)[][] = [[]]
   ): Promise<void> {
     try {
       await this.sheets.spreadsheets.values.append({
@@ -232,10 +232,12 @@ export class GoogleSheetsService implements IGoogleSheetsService {
       const sheet = spreadsheet.sheets?.find(
         s => s.properties?.title === sheetName
       )
-      if (!sheet?.properties?.sheetId) {
+      const sheetId = sheet?.properties?.sheetId
+      // 0 is a valid id: Google assigns it to the first tab of a spreadsheet.
+      if (sheetId === undefined || sheetId === null) {
         throw new Error(`Sheet with name "${sheetName}" not found.`)
       }
-      return sheet.properties.sheetId
+      return sheetId
     } catch (error: unknown) {
       if (error instanceof Error) {
         throw new Error(`Error getting sheetId: ${error.message}`)

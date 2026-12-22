@@ -42,11 +42,13 @@ export interface SheetsAdapterService {
    *
    * @param sheetName - The name of the sheet from which to retrieve the columns.
    * @param columnIndexes - An array of indexes of the columns to retrieve.
+   * @param headerRow - The 1-based row holding the headers; values are read from the row below it (default = 1).
    * @returns A promise that resolves to a 2D array of strings representing the columns data.
    */
   getMultipleColumns: (
     sheetName: string,
-    columnIndexes: number[]
+    columnIndexes: number[],
+    headerRow?: number
   ) => Promise<string[][]>
 
   /**

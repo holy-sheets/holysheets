@@ -119,7 +119,8 @@ export function WithFindOperations<
       configs: OperationConfigs = { includeMetadata: false }
     ): Promise<RecordType[]> {
       return await runFindOperation(this, options, configs, {
-        throwRecordNotFoundError: true
+        throwRecordNotFoundError: true,
+        slice: options.slice
       })
     }
 

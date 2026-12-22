@@ -130,6 +130,45 @@ describe('UpdateOperation', () => {
     )
   })
 
+  it('should serialize dates and booleans like an insert does', async () => {
+    const sheets = makeSheets()
+    const op = new UpdateOperation<any>(
+      { ...baseParams, sheets },
+      {
+        data: { name: true, age: new Date('2026-01-15T10:30:00.000Z') },
+        slice: [0]
+      },
+      {}
+    )
+    ;(parseRecords as any).mockReturnValue([])
+
+    await op['performMainAction']([0])
+
+    expect(sheets.updateMultipleRows).toHaveBeenCalledWith(
+      'TestSheet',
+      [1],
+      [['TRUE', '2026-01-15T10:30:00.000Z']]
+    )
+  })
+
+  it('should keep zero and false instead of clearing the cell', async () => {
+    const sheets = makeSheets()
+    const op = new UpdateOperation<any>(
+      { ...baseParams, sheets },
+      { data: { name: false, age: 0 }, slice: [0] },
+      {}
+    )
+    ;(parseRecords as any).mockReturnValue([])
+
+    await op['performMainAction']([0])
+
+    expect(sheets.updateMultipleRows).toHaveBeenCalledWith(
+      'TestSheet',
+      [1],
+      [['FALSE', '0']]
+    )
+  })
+
   it('should propagate errors from sheets service', async () => {
     const sheets = {
       getMultipleRows: vi.fn().mockRejectedValue(new Error('Sheets API error')),

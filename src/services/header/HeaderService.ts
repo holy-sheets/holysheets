@@ -9,24 +9,42 @@ import { HeaderColumn } from '@/services/header/HeaderService.types'
 import { SheetsAdapterService } from '@/types/SheetsAdapterService'
 
 /**
- * HeaderService in non-generic Singleton mode.
+ * HeaderService, non-generic.
  * Returns a list of objects in the format [{ header: "taskId", column: 0 }, ... ].
+ *
+ * There is one instance per sheets adapter. An adapter is bound to a single
+ * spreadsheet and auth client, so sharing one HeaderService across adapters
+ * would read the headers of one spreadsheet with the credentials of another.
  */
 export class HeaderService {
-  private static instance: HeaderService
+  private static readonly instances = new WeakMap<
+    SheetsAdapterService,
+    HeaderService
+  >()
 
   private readonly headerListCache: Map<string, HeaderColumn[]> = new Map()
 
   private constructor(private readonly sheets: SheetsAdapterService) {}
 
   /**
-   * Returns the singleton instance of HeaderService, without generics.
+   * Returns the HeaderService bound to the given sheets adapter, creating it
+   * on first use.
    */
   public static getInstance(sheets: SheetsAdapterService): HeaderService {
-    if (!HeaderService.instance) {
-      HeaderService.instance = new HeaderService(sheets)
+    let instance = HeaderService.instances.get(sheets)
+    if (!instance) {
+      instance = new HeaderService(sheets)
+      HeaderService.instances.set(sheets, instance)
     }
-    return HeaderService.instance
+    return instance
+  }
+
+  private static cacheKey(
+    spreadsheetId: string,
+    sheet: string,
+    headerRow: number
+  ): string {
+    return `${spreadsheetId}:${sheet}:${headerRow}`
   }
 
   /**
@@ -50,7 +68,7 @@ export class HeaderService {
     sheet: string,
     headerRow = 1
   ): Promise<HeaderColumn[]> {
-    const cacheKey = `${spreadsheetId}:${sheet}`
+    const cacheKey = HeaderService.cacheKey(spreadsheetId, sheet, headerRow)
     if (this.headerListCache.has(cacheKey)) {
       return this.headerListCache.get(cacheKey) as HeaderColumn[]
     }
@@ -119,10 +137,15 @@ export class HeaderService {
   }
 
   /**
-   * Limpa o cache de cabeçalhos para uma planilha específica.
+   * Limpa o cache de cabeçalhos para uma planilha específica
+   * (todas as linhas de cabeçalho já consultadas).
    */
   public clearCache(spreadsheetId: string, sheet: string): void {
-    const cacheKey = `${spreadsheetId}:${sheet}`
-    this.headerListCache.delete(cacheKey)
+    const prefix = `${spreadsheetId}:${sheet}:`
+    for (const cacheKey of [...this.headerListCache.keys()]) {
+      if (cacheKey.startsWith(prefix)) {
+        this.headerListCache.delete(cacheKey)
+      }
+    }
   }
 }

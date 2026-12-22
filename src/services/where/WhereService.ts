@@ -38,12 +38,32 @@ export class WhereService<RecordType> {
     })
   }
 
+  /**
+   * Returns the 0-based sheet row indexes of the rows that satisfy the where
+   * clause. `columns[n].values[i]` is the cell right below the header row plus
+   * `i`, which is sheet row `headerRow + 1 + i`, i.e. index `headerRow + i`.
+   */
   public matches(): number[] {
     const conditionKeys = Object.keys(this.where) as (keyof RecordType)[]
     if (conditionKeys.length === 0) {
-      // For example, we will use columns[0]?.values.length to know how many rows there are
-      const totalRows = this.columns[0]?.values.length ?? 0
-      return Array.from({ length: totalRows }, (_, i) => i + this.headerRow)
+      // Each column is trimmed independently by the API, so the longest one
+      // tells how many rows there are. Rows with no value in any column
+      // (e.g. left behind by a clear) are not records.
+      const totalRows = Math.max(
+        0,
+        ...this.columns.map(column => column.values.length)
+      )
+      const rows: number[] = []
+      for (let idx = 0; idx < totalRows; idx++) {
+        const hasValue = this.columns.some(column => {
+          const cell = column.values[idx]
+          return cell !== undefined && cell !== null && cell !== ''
+        })
+        if (hasValue) {
+          rows.push(idx + this.headerRow)
+        }
+      }
+      return rows
     }
 
     let matchedIndices: Set<number> | null = null
@@ -55,7 +75,9 @@ export class WhereService<RecordType> {
       const condition = this.where[key]
       const currentMatched = new Set<number>()
 
-      column?.values.forEach((cell, idx) => {
+      column?.values.forEach((rawCell, idx) => {
+        // Empty cells may arrive as undefined; filters expect a string.
+        const cell = rawCell ?? ''
         let isMatch = false
         if (typeof condition === 'string') {
           // Simple case: if it's a string, we use "equals"

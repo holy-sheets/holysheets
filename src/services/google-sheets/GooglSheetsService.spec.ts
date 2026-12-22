@@ -413,6 +413,41 @@ describe('GoogleSheetsService', () => {
     })
   })
 
+  it('deleteRows() should accept sheetId 0, the id of the first tab', async () => {
+    const sheetName = 'Sheet1'
+    ;(sheetsMock.spreadsheets!.get as any).mockResolvedValue({
+      data: {
+        sheets: [{ properties: { title: sheetName, sheetId: 0 } }]
+      }
+    })
+    ;(sheetsMock.spreadsheets!.batchUpdate as any).mockResolvedValue({})
+
+    const service = new GoogleSheetsService(
+      dummyCredentials,
+      sheetsMock as sheets_v4.Sheets
+    )
+    await service.deleteRows(sheetName, 1, 2)
+
+    expect(sheetsMock.spreadsheets!.batchUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestBody: {
+          requests: [
+            {
+              deleteDimension: {
+                range: {
+                  sheetId: 0,
+                  dimension: 'ROWS',
+                  startIndex: 1,
+                  endIndex: 2
+                }
+              }
+            }
+          ]
+        }
+      })
+    )
+  })
+
   it('deleteRows() should throw an error when the sheet is not found', async () => {
     const sheetName = 'NonExistentSheet'
     ;(sheetsMock.spreadsheets!.get as any).mockResolvedValue({

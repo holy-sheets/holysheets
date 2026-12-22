@@ -1,6 +1,7 @@
 import {
   OperationParams,
   OperationConfigs,
+  OperationGuards,
   OperationOptionsWithSlice
 } from '@/operations/types/BaseOperation.types'
 import { BaseOperation } from '@/operations/BaseOperation'
@@ -11,6 +12,8 @@ import {
 import { FetchingColumnsError } from '@/errors/FetchingColumnsError'
 import { WhereService } from '@/services/where/WhereService'
 import { InvalidWhereKeyError } from '@/errors/InvalidWhereKey'
+import { RecordNotFoundError } from '@/errors/RecordNotFoundError'
+import { MultipleRecordsFoundForUniqueError } from '@/errors/MultipleRecordsFoundForUniqueError'
 
 export abstract class TemplateOperation<
   RecordType extends object
@@ -18,7 +21,8 @@ export abstract class TemplateOperation<
   constructor(
     params: OperationParams<RecordType>,
     options: OperationOptionsWithSlice<RecordType>,
-    configs: OperationConfigs
+    configs: OperationConfigs,
+    protected readonly guards: OperationGuards = {}
   ) {
     super(params, options, configs)
   }
@@ -29,11 +33,39 @@ export abstract class TemplateOperation<
     const headerColumns = this.filterColumnsByWhere()
     const columnsValues = await this.retrieveColumnsValues(headerColumns)
     const rows = this.retrieveFilteredRows(columnsValues).slice(...this.slice)
+    this.assertGuards(rows)
     const records = await this.performMainAction(rows)
     return this.processRecords(records)
   }
 
+  /**
+   * Runs before the main action, so a failed guard leaves the sheet untouched.
+   */
+  private assertGuards(rows: number[]): void {
+    if (this.guards.throwRecordNotFoundError && rows.length === 0) {
+      throw new RecordNotFoundError()
+    }
+    if (
+      this.guards.throwMultipleRecordsFoundForUniqueError &&
+      rows.length > 1
+    ) {
+      throw new MultipleRecordsFoundForUniqueError()
+    }
+  }
+
+  /**
+   * @param rows - 0-based sheet row indexes, as returned by WhereService.
+   */
   protected abstract performMainAction(rows: number[]): Promise<RecordType[]>
+
+  /**
+   * Converts the 0-based sheet row indexes produced by WhereService into the
+   * 1-based row numbers used by A1 notation. The header row offset is already
+   * part of the indexes, so it must not be added a second time here.
+   */
+  protected toRowNumbers(rows: number[]): number[] {
+    return rows.map(row => row + 1)
+  }
 
   private retrieveFilteredRows(columns: SingleColumn[]): number[] {
     const whereService = new WhereService(
@@ -76,7 +108,8 @@ export abstract class TemplateOperation<
       const columnsToFetch = columns.map(c => c.column)
       const values = await this.sheets.getMultipleColumns(
         this.sheet,
-        columnsToFetch
+        columnsToFetch,
+        this.headerRow
       )
       return columns.map((column, idx) => ({
         header: column.header,

@@ -1,12 +1,9 @@
 import { IHolySheets } from '@/mixins/IHolySheets'
 import {
   OperationConfigs,
-  OperationOptionsWithSlice,
   UpdateOperationOptions
 } from '@/operations/types/BaseOperation.types'
 import { UpdateOperation } from '@/operations/update/UpdateOperation'
-import { MultipleRecordsFoundForUniqueError } from '@/errors/MultipleRecordsFoundForUniqueError'
-import { RecordNotFoundError } from '@/errors/RecordNotFoundError'
 import { Constructor } from '@/mixins/Constructor.type'
 
 interface UpdateOptions<RecordType> {
@@ -47,16 +44,11 @@ async function runUpdateOperation<RecordType extends object>(
       headers
     },
     { ...options, slice },
-    configs
+    configs,
+    // Checked by the operation against the matched rows, before any write.
+    { throwRecordNotFoundError, throwMultipleRecordsFoundForUniqueError }
   )
-  const result = await updateOperation.executeOperation()
-  if (throwRecordNotFoundError && (!result || result.length === 0)) {
-    throw new RecordNotFoundError()
-  }
-  if (throwMultipleRecordsFoundForUniqueError && result.length > 1) {
-    throw new MultipleRecordsFoundForUniqueError()
-  }
-  return result
+  return await updateOperation.executeOperation()
 }
 
 export function WithUpdateOperations<

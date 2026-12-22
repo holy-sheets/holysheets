@@ -5,6 +5,8 @@ import { FetchingColumnsError } from '@/errors/FetchingColumnsError'
 import { SheetsAdapterService } from '@/types/SheetsAdapterService'
 import { SelectOmitConflictError } from '@/errors/SelectOmitConflictError'
 import { InvalidWhereKeyError } from '@/errors/InvalidWhereKey'
+import { RecordNotFoundError } from '@/errors/RecordNotFoundError'
+import { MultipleRecordsFoundForUniqueError } from '@/errors/MultipleRecordsFoundForUniqueError'
 
 interface TestRecord {
   id: number
@@ -107,7 +109,7 @@ describe('TemplateOperation', () => {
       { header: 'name', column: 1 }
     ])
     // Should only fetch column 0 (id) based on where clause
-    expect(sheets.getMultipleColumns).toHaveBeenCalledWith('TestSheet', [0])
+    expect(sheets.getMultipleColumns).toHaveBeenCalledWith('TestSheet', [0], 1)
   })
 
   it('should use existing headers when provided', async () => {
@@ -163,7 +165,7 @@ describe('TemplateOperation', () => {
     })
 
     await operation.executeOperation()
-    expect(sheets.getMultipleColumns).toHaveBeenCalledWith('TestSheet', [0])
+    expect(sheets.getMultipleColumns).toHaveBeenCalledWith('TestSheet', [0], 1)
   })
 
   it('should handle column fetching errors', async () => {
@@ -197,7 +199,11 @@ describe('TemplateOperation', () => {
     })
 
     await operation.executeOperation()
-    expect(sheets.getMultipleColumns).toHaveBeenCalledWith('TestSheet', [0, 1])
+    expect(sheets.getMultipleColumns).toHaveBeenCalledWith(
+      'TestSheet',
+      [0, 1],
+      1
+    )
   })
 
   it('should use all headers when where clause is empty', async () => {
@@ -214,7 +220,11 @@ describe('TemplateOperation', () => {
     })
 
     await operation.executeOperation()
-    expect(sheets.getMultipleColumns).toHaveBeenCalledWith('TestSheet', [0, 1])
+    expect(sheets.getMultipleColumns).toHaveBeenCalledWith(
+      'TestSheet',
+      [0, 1],
+      1
+    )
   })
 
   it('should default headerRow to 1 when not provided', () => {
@@ -231,5 +241,100 @@ describe('TemplateOperation', () => {
     })
 
     expect(operation['headerRow']).toBe(2)
+  })
+
+  it('should read the columns below a custom header row and offset the rows', async () => {
+    const { params, sheets } = setupTestEnvironment({
+      headers: [{ header: 'id' }, { header: 'name' }],
+      mockColumns: [
+        ['1', '2'],
+        ['John', 'Jane']
+      ],
+      headerRow: 3
+    })
+    const operation = new TestOperation(params as any, {} as any, {} as any)
+    const mainAction = vi.spyOn(operation as any, 'performMainAction')
+
+    await operation.executeOperation()
+
+    expect(sheets.getMultipleColumns).toHaveBeenCalledWith(
+      'TestSheet',
+      [0, 1],
+      3
+    )
+    // Data starts on sheet row 4, i.e. 0-based index 3.
+    expect(mainAction).toHaveBeenCalledWith([3, 4])
+  })
+
+  describe('guards', () => {
+    const setupGuarded = (
+      guards: {
+        throwRecordNotFoundError?: boolean
+        throwMultipleRecordsFoundForUniqueError?: boolean
+      },
+      names: string[],
+      slice?: [number, number?]
+    ) => {
+      const { params } = setupTestEnvironment({
+        headers: [{ header: 'id' }, { header: 'name' }],
+        mockColumns: [names]
+      })
+      const operation = new TestOperation(
+        params as any,
+        { where: { name: 'John' }, ...(slice ? { slice } : {}) } as any,
+        {} as any,
+        guards
+      )
+      const mainAction = vi.spyOn(operation as any, 'performMainAction')
+      return { operation, mainAction }
+    }
+
+    it('should throw RecordNotFoundError before the main action when nothing matches', async () => {
+      const { operation, mainAction } = setupGuarded(
+        { throwRecordNotFoundError: true },
+        ['Jane']
+      )
+
+      await expect(operation.executeOperation()).rejects.toThrow(
+        RecordNotFoundError
+      )
+      expect(mainAction).not.toHaveBeenCalled()
+    })
+
+    it('should throw MultipleRecordsFoundForUniqueError before the main action', async () => {
+      const { operation, mainAction } = setupGuarded(
+        { throwMultipleRecordsFoundForUniqueError: true },
+        ['John', 'John'],
+        [0, 2]
+      )
+
+      await expect(operation.executeOperation()).rejects.toThrow(
+        MultipleRecordsFoundForUniqueError
+      )
+      expect(mainAction).not.toHaveBeenCalled()
+    })
+
+    it('should run the main action when the guards are satisfied', async () => {
+      const { operation, mainAction } = setupGuarded(
+        {
+          throwRecordNotFoundError: true,
+          throwMultipleRecordsFoundForUniqueError: true
+        },
+        ['Jane', 'John'],
+        [0, 2]
+      )
+
+      await operation.executeOperation()
+
+      expect(mainAction).toHaveBeenCalledWith([2])
+    })
+
+    it('should not guard anything by default', async () => {
+      const { operation, mainAction } = setupGuarded({}, ['Jane'])
+
+      await operation.executeOperation()
+
+      expect(mainAction).toHaveBeenCalledWith([])
+    })
   })
 })

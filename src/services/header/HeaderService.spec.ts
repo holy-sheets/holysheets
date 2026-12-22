@@ -17,8 +17,6 @@ describe('HeaderService', () => {
   const headerRow = 1
 
   beforeEach(() => {
-    HeaderService['instance'] = undefined
-
     sheetsAdapterServiceMock = {
       getSingleRow: vi.fn()
     } as unknown as SheetsAdapterService
@@ -28,7 +26,10 @@ describe('HeaderService', () => {
   it('should return headers from cache if available', async () => {
     const headers = [{ header: 'taskId', column: 0 }]
     // Manually set in cache
-    headerService['headerListCache'].set(`${spreadsheetId}:${sheet}`, headers)
+    headerService['headerListCache'].set(
+      `${spreadsheetId}:${sheet}:${headerRow}`,
+      headers
+    )
 
     const result = await headerService.getHeaders(
       spreadsheetId,
@@ -139,12 +140,65 @@ describe('HeaderService', () => {
   })
 
   it('should clear cache for specific spreadsheet and sheet', () => {
-    headerService['headerListCache'].set(`${spreadsheetId}:${sheet}`, [
-      { header: 'taskId', column: 0 }
-    ])
+    headerService['headerListCache'].set(
+      `${spreadsheetId}:${sheet}:${headerRow}`,
+      [{ header: 'taskId', column: 0 }]
+    )
     headerService.clearCache(spreadsheetId, sheet)
     expect(
-      headerService['headerListCache'].has(`${spreadsheetId}:${sheet}`)
+      headerService['headerListCache'].has(
+        `${spreadsheetId}:${sheet}:${headerRow}`
+      )
     ).toBe(false)
+  })
+
+  it('should keep a separate instance for each sheets adapter', async () => {
+    const otherAdapter = {
+      getSingleRow: vi.fn().mockResolvedValue(['sku', 'price'])
+    } as unknown as SheetsAdapterService
+    ;(sheetsAdapterServiceMock.getSingleRow as any).mockResolvedValue([
+      'id',
+      'name'
+    ])
+
+    const otherService = HeaderService.getInstance(otherAdapter)
+
+    expect(otherService).not.toBe(headerService)
+    expect(HeaderService.getInstance(otherAdapter)).toBe(otherService)
+    await expect(
+      otherService.getHeadersArray('other-spreadsheet', sheet, headerRow)
+    ).resolves.toEqual(['sku', 'price'])
+    await expect(
+      headerService.getHeadersArray(spreadsheetId, sheet, headerRow)
+    ).resolves.toEqual(['id', 'name'])
+    expect(sheetsAdapterServiceMock.getSingleRow).toHaveBeenCalledTimes(1)
+    expect(otherAdapter.getSingleRow).toHaveBeenCalledTimes(1)
+  })
+
+  it('should cache headers separately for each header row', async () => {
+    ;(sheetsAdapterServiceMock.getSingleRow as any)
+      .mockResolvedValueOnce(['Title'])
+      .mockResolvedValueOnce(['id', 'name'])
+
+    await expect(
+      headerService.getHeadersArray(spreadsheetId, sheet, 1)
+    ).resolves.toEqual(['Title'])
+    await expect(
+      headerService.getHeadersArray(spreadsheetId, sheet, 2)
+    ).resolves.toEqual(['id', 'name'])
+    await expect(
+      headerService.getHeadersArray(spreadsheetId, sheet, 1)
+    ).resolves.toEqual(['Title'])
+    expect(sheetsAdapterServiceMock.getSingleRow).toHaveBeenCalledTimes(2)
+  })
+
+  it('should clear the cache of every header row of a sheet', async () => {
+    ;(sheetsAdapterServiceMock.getSingleRow as any).mockResolvedValue(['id'])
+    await headerService.getHeaders(spreadsheetId, sheet, 1)
+    await headerService.getHeaders(spreadsheetId, sheet, 2)
+
+    headerService.clearCache(spreadsheetId, sheet)
+
+    expect(headerService['headerListCache'].size).toBe(0)
   })
 })

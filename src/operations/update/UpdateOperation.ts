@@ -3,8 +3,27 @@ import { TemplateOperation } from '@/operations/TemplateOperation'
 import {
   OperationParams,
   OperationConfigs,
+  OperationGuards,
   UpdateOperationOptions
 } from '@/operations/types/BaseOperation.types'
+
+/**
+ * Serializes a value the same way an insert does (see RecordAdapter), so a
+ * cell holds the same text whether the row was inserted or updated. A plain
+ * String(date) would write "Tue Dec 22 2026 ..." in the local time zone.
+ */
+function toCellValue(value: unknown): string {
+  if (value === null || value === undefined) {
+    return ''
+  }
+  if (value instanceof Date) {
+    return value.toISOString()
+  }
+  if (typeof value === 'boolean') {
+    return value ? 'TRUE' : 'FALSE'
+  }
+  return String(value)
+}
 
 export class UpdateOperation<
   RecordType extends object
@@ -14,14 +33,15 @@ export class UpdateOperation<
   constructor(
     params: OperationParams<RecordType>,
     options: UpdateOperationOptions<RecordType>,
-    configs: OperationConfigs
+    configs: OperationConfigs,
+    guards: OperationGuards = {}
   ) {
-    super(params, options, configs)
+    super(params, options, configs, guards)
     this.data = options.data
   }
 
   protected async performMainAction(rows: number[]): Promise<RecordType[]> {
-    const offsetRows = rows.map(row => row + this.headerRow)
+    const offsetRows = this.toRowNumbers(rows)
 
     // Fetch current row data
     const currentRows = await this.sheets.getMultipleRows(
@@ -38,7 +58,7 @@ export class UpdateOperation<
         const colIdx = this.headers.findIndex(h => h.header === key)
         if (colIdx !== -1) {
           while (updated.length <= colIdx) updated.push('')
-          updated[colIdx] = value != null ? String(value) : ''
+          updated[colIdx] = toCellValue(value)
         }
       }
       return updated

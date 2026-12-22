@@ -6,7 +6,7 @@ export class DeleteOperation<
 > extends TemplateOperation<RecordType> {
   protected async performMainAction(rows: number[]): Promise<RecordType[]> {
     const returnRecords = this.configs.returnRecords === true
-    const offsetRows = rows.map(row => row + this.headerRow)
+    const offsetRows = this.toRowNumbers(rows)
     if (returnRecords) {
       const response = await this.sheets.getMultipleRows(this.sheet, offsetRows)
       await this.sheets.deleteRows(this.sheet, offsetRows)

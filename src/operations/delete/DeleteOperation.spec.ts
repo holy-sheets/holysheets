@@ -56,7 +56,7 @@ describe('DeleteOperation', () => {
         { id: 2, value: 'Bob' }
       ])
 
-      await op['performMainAction']([1, 3])
+      await op['performMainAction']([2, 4])
 
       expect(mockParams.sheets.deleteRows).toHaveBeenCalledWith(
         'TestSheet',
@@ -75,7 +75,7 @@ describe('DeleteOperation', () => {
         { id: 2, value: 'Bob' }
       ])
 
-      const result = await op['performMainAction']([1, 3])
+      const result = await op['performMainAction']([2, 4])
 
       expect(mockParams.sheets.getMultipleRows).toHaveBeenCalledWith(
         'TestSheet',
@@ -106,7 +106,7 @@ describe('DeleteOperation', () => {
         configs
       )
 
-      const result = await op['performMainAction']([1, 3])
+      const result = await op['performMainAction']([2, 4])
 
       expect(mockParams.sheets.deleteRows).toHaveBeenCalledWith(
         'TestSheet',
@@ -127,7 +127,7 @@ describe('DeleteOperation', () => {
         configs
       )
 
-      const result = await op['performMainAction']([1, 3])
+      const result = await op['performMainAction']([2, 4])
 
       expect(mockParams.sheets.getMultipleRows).not.toHaveBeenCalled()
       expect(result).toEqual([])
@@ -157,7 +157,7 @@ describe('DeleteOperation', () => {
       )
       ;(parseRecords as any).mockReturnValue([])
 
-      await op['performMainAction']([1, 3])
+      await op['performMainAction']([2, 4])
 
       expect(callOrder).toEqual(['getMultipleRows', 'deleteRows'])
     })

@@ -240,4 +240,101 @@ describe('GoogleSheetsAdapter', () => {
       spreadsheetId: credentials.spreadsheetId
     })
   })
+
+  describe('sparse data', () => {
+    it('should return an empty row when the requested row is blank', async () => {
+      // The API omits `values` for an empty range.
+      ;(mockSheetService.getValues as ReturnType<typeof vi.fn>).mockResolvedValue(
+        []
+      )
+
+      await expect(adapter.getSingleRow('Sheet1', 1)).resolves.toEqual([])
+    })
+
+    it('should return an empty row for each blank row in a batch', async () => {
+      ;(
+        mockSheetService.batchGetValues as ReturnType<typeof vi.fn>
+      ).mockResolvedValue([[['1', 'Alice']], [], [['3', 'Carol']]])
+
+      await expect(
+        adapter.getMultipleRows('Sheet1', [2, 3, 4])
+      ).resolves.toEqual([['1', 'Alice'], [], ['3', 'Carol']])
+    })
+
+    it('should return an empty string for empty cells inside a column', async () => {
+      ;(
+        mockSheetService.batchGetValues as ReturnType<typeof vi.fn>
+      ).mockResolvedValue([[['Alice'], [], ['Carol']]])
+
+      await expect(adapter.getMultipleColumns('Sheet1', [0])).resolves.toEqual(
+        [['Alice', '', 'Carol']]
+      )
+    })
+  })
+
+  describe('header row', () => {
+    it('should read columns from the row below the header row', async () => {
+      ;(
+        mockSheetService.batchGetValues as ReturnType<typeof vi.fn>
+      ).mockResolvedValue([[], []])
+
+      await adapter.getMultipleColumns('Sheet1', [0, 2], 3)
+
+      expect(mockSheetService.batchGetValues).toHaveBeenCalledWith([
+        'Sheet1!A4:A',
+        'Sheet1!C4:C'
+      ])
+    })
+
+    it('should default to a header on the first row', async () => {
+      ;(
+        mockSheetService.batchGetValues as ReturnType<typeof vi.fn>
+      ).mockResolvedValue([[]])
+
+      await adapter.getMultipleColumns('Sheet1', [1])
+
+      expect(mockSheetService.batchGetValues).toHaveBeenCalledWith([
+        'Sheet1!B2:B'
+      ])
+    })
+  })
+
+  describe('empty inputs', () => {
+    it('should not call the API when there is nothing to do', async () => {
+      const batchUpdate = (adapter as any).sheets.spreadsheets.batchUpdate
+      const get = (adapter as any).sheets.spreadsheets.get
+
+      await expect(adapter.getMultipleRows('Sheet1', [])).resolves.toEqual([])
+      await expect(adapter.getMultipleColumns('Sheet1', [])).resolves.toEqual(
+        []
+      )
+      await adapter.clearMultipleRows('Sheet1', [])
+      await adapter.updateMultipleRows('Sheet1', [], [])
+      await adapter.appendMultipleRows('Sheet1', [])
+      // A batchUpdate without requests is rejected by the API.
+      await adapter.deleteRows('Sheet1', [])
+
+      expect(mockSheetService.batchGetValues).not.toHaveBeenCalled()
+      expect(mockSheetService.batchClearValues).not.toHaveBeenCalled()
+      expect(mockSheetService.batchUpdateValues).not.toHaveBeenCalled()
+      expect(mockSheetService.appendValues).not.toHaveBeenCalled()
+      expect(get).not.toHaveBeenCalled()
+      expect(batchUpdate).not.toHaveBeenCalled()
+    })
+  })
+
+  it('should delete each row once even if its index is repeated', async () => {
+    const sheets = (adapter as any).sheets.spreadsheets
+    sheets.get.mockResolvedValue({
+      data: { sheets: [{ properties: { title: 'Sheet1', sheetId: 0 } }] }
+    })
+    sheets.batchUpdate.mockResolvedValue({})
+
+    await adapter.deleteRows('Sheet1', [3, 5, 3])
+
+    const { requests } = sheets.batchUpdate.mock.calls[0][0].requestBody
+    expect(
+      requests.map((request: any) => request.deleteDimension.range.startIndex)
+    ).toEqual([4, 2])
+  })
 })

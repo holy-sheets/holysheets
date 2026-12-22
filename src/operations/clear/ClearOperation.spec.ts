@@ -58,7 +58,7 @@ describe('ClearOperation', () => {
     })
 
     it('should call clearMultipleRows with offset rows', async () => {
-      await op['performMainAction']([1, 3])
+      await op['performMainAction']([2, 4])
       expect(mockParams.sheets.clearMultipleRows).toHaveBeenCalledWith(
         'TestSheet',
         [3, 5]
@@ -72,7 +72,7 @@ describe('ClearOperation', () => {
         { id: 2, value: 'Bob' }
       ])
 
-      const result = await op['performMainAction']([1, 3])
+      const result = await op['performMainAction']([2, 4])
 
       // Verifica se getMultipleRows é chamado com as linhas offset
       expect(mockParams.sheets.getMultipleRows).toHaveBeenCalledWith(
@@ -106,7 +106,7 @@ describe('ClearOperation', () => {
     })
 
     it('should call clearMultipleRows with offset rows and not call getMultipleRows', async () => {
-      const result = await op['performMainAction']([1, 3])
+      const result = await op['performMainAction']([2, 4])
       expect(mockParams.sheets.clearMultipleRows).toHaveBeenCalledWith(
         'TestSheet',
         [3, 5]
@@ -126,7 +126,7 @@ describe('ClearOperation', () => {
     })
 
     it('should not call getMultipleRows and return an empty array', async () => {
-      const result = await op['performMainAction']([1, 3])
+      const result = await op['performMainAction']([2, 4])
       expect(mockParams.sheets.getMultipleRows).not.toHaveBeenCalled()
       expect(result).toEqual([])
     })
@@ -156,7 +156,7 @@ describe('ClearOperation', () => {
         mockOptions,
         configReturnTrue
       )
-      await op['performMainAction']([1, 3])
+      await op['performMainAction']([2, 4])
 
       expect(callOrder).toEqual(['getMultipleRows', 'clearMultipleRows'])
       getMultipleRowsSpy.mockRestore()

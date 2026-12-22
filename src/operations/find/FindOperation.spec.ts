@@ -21,7 +21,7 @@ describe('FindOperation', () => {
   }
   beforeEach(() => { vi.clearAllMocks() })
 
-  it('should call getMultipleRows with row + headerRow offset', async () => {
+  it('should turn 0-based row indexes into 1-based row numbers', async () => {
     const op = new FindOperation(mockParams, {}, {})
     ;(parseRecords as any).mockReturnValue([{ name: 'John', age: '30' }])
     await op['performMainAction']([1, 3])
@@ -43,10 +43,12 @@ describe('FindOperation', () => {
     expect(await op['performMainAction']([])).toEqual([])
   })
 
-  it('should respect custom headerRow', async () => {
+  it('should not add the header row offset a second time', async () => {
+    // With headerRow 3 the first data row is sheet row 4, which WhereService
+    // reports as index 3. The offset is already in the index.
     const op = new FindOperation({ ...mockParams, headerRow: 3 }, {}, {})
     ;(parseRecords as any).mockReturnValue([])
-    await op['performMainAction']([0, 2])
-    expect(mockSheets.getMultipleRows).toHaveBeenCalledWith('TestSheet', [3, 5])
+    await op['performMainAction']([3, 5])
+    expect(mockSheets.getMultipleRows).toHaveBeenCalledWith('TestSheet', [4, 6])
   })
 })

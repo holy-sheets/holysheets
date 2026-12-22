@@ -22,7 +22,7 @@ const gte: NumberFilter = (value, expected) => parseFloat(value) >= expected
 const contains: StringFilter = (value, expected) => value.includes(expected)
 
 const search: StringFilter = (value, expected) =>
-  expected.search(new RegExp(value, 'i')) !== -1
+  new RegExp(expected, 'i').test(value)
 
 const startsWith: StringFilter = (value, expected) => value.startsWith(expected)
 

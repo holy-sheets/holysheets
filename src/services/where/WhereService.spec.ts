@@ -96,10 +96,36 @@ describe('WhereService', () => {
       expect(service.matches()).toEqual([])
     })
 
-    it('should handle null/undefined values', () => {
+    it('should treat null/undefined cells as empty strings', () => {
       const columns = [{ header: 'name', values: [undefined, null, ''] as any }]
       const service = setup<TestRecord>({ name: '' }, columns)
-      expect(service.matches()).toEqual([3]) // headerRow(1) + index 2
+      expect(service.matches()).toEqual([1, 2, 3])
+    })
+
+    it('should not throw on string filters when a cell is undefined', () => {
+      const columns = [
+        { header: 'name', values: ['Alice', undefined, 'Alicia'] as any }
+      ]
+      const service = setup<TestRecord>({ name: { contains: 'lic' } }, columns)
+      expect(service.matches()).toEqual([1, 3])
+    })
+
+    it('should count rows by the longest column when there is no filter', () => {
+      const columns: SingleColumn[] = [
+        { header: 'id', values: ['1', '2'] },
+        { header: 'name', values: ['Alice', 'Bob', 'Charlie'] }
+      ]
+      const service = setup<TestRecord>({}, columns)
+      expect(service.matches()).toEqual([1, 2, 3])
+    })
+
+    it('should skip rows that are empty in every column when there is no filter', () => {
+      const columns: SingleColumn[] = [
+        { header: 'id', values: ['1', '', '3'] },
+        { header: 'name', values: ['Alice', '', 'Charlie'] }
+      ]
+      const service = setup<TestRecord>({}, columns)
+      expect(service.matches()).toEqual([1, 3])
     })
   })
 })

@@ -334,6 +334,8 @@ Retrieves all users whose `email` ends with `'@example.com'`.
 
 Filters records where the specified field's value matches a provided regular expression pattern, allowing more flexible and powerful searches.
 
+The pattern is matched anywhere in the value and ignores case, so `search: 'pro'` also finds `'Laptop Pro'`. Use `^` and `$` to anchor it.
+
 ### Example
 
 ```Typescript

@@ -22,9 +22,11 @@ const dummyHeaders = [
 vi.mock('@/operations/update/UpdateOperation', () => {
   const mockExecute = vi.fn().mockResolvedValue([{ id: 1, name: 'Updated' }])
   return {
-    UpdateOperation: vi.fn().mockImplementation(() => ({
-      executeOperation: mockExecute
-    }))
+    UpdateOperation: vi.fn().mockImplementation(function () {
+      return {
+        executeOperation: mockExecute
+      }
+    })
   }
 })
 
@@ -41,9 +43,15 @@ describe('WithUpdateOperations', () => {
   beforeEach(() => {
     instance = setupTestEnvironment()
     vi.clearAllMocks()
-    ;(UpdateOperation as ReturnType<typeof vi.fn>).mockImplementation(() => ({
-      executeOperation: vi.fn().mockResolvedValue([{ id: 1, name: 'Updated' }])
-    }))
+    ;(UpdateOperation as ReturnType<typeof vi.fn>).mockImplementation(
+      function () {
+        return {
+          executeOperation: vi
+            .fn()
+            .mockResolvedValue([{ id: 1, name: 'Updated' }])
+        }
+      }
+    )
   })
 
   it('updateMany should return updated records', async () => {
@@ -70,25 +78,41 @@ describe('WithUpdateOperations', () => {
     expect(result).toEqual({ id: 1, name: 'Updated' })
   })
 
-  it('updateUnique should throw if more than one record', async () => {
-    ;(UpdateOperation as ReturnType<typeof vi.fn>).mockImplementation(() => ({
-      executeOperation: vi.fn().mockResolvedValue([
-        { id: 1, name: 'A' },
-        { id: 2, name: 'B' }
-      ])
-    }))
+  it('updateUnique should reject multiple matches through the operation guard', async () => {
+    ;(UpdateOperation as ReturnType<typeof vi.fn>).mockImplementation(
+      function () {
+        return {
+          executeOperation: vi
+            .fn()
+            .mockRejectedValue(new MultipleRecordsFoundForUniqueError())
+        }
+      }
+    )
     await expect(
       instance.updateUnique(
         { where: { id: 1 }, data: { name: 'Updated' } },
         dummyConfigs
       )
     ).rejects.toThrow(MultipleRecordsFoundForUniqueError)
+    expect(UpdateOperation).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ slice: [0, 2] }),
+      dummyConfigs,
+      {
+        throwRecordNotFoundError: false,
+        throwMultipleRecordsFoundForUniqueError: true
+      }
+    )
   })
 
   it('updateManyOrThrow should throw if no records found', async () => {
-    ;(UpdateOperation as ReturnType<typeof vi.fn>).mockImplementation(() => ({
-      executeOperation: vi.fn().mockResolvedValue([])
-    }))
+    ;(UpdateOperation as ReturnType<typeof vi.fn>).mockImplementation(
+      function () {
+        return {
+          executeOperation: vi.fn().mockRejectedValue(new RecordNotFoundError())
+        }
+      }
+    )
     await expect(
       instance.updateManyOrThrow({ data: { name: 'Updated' } }, dummyConfigs)
     ).rejects.toThrow(RecordNotFoundError)
@@ -101,4 +125,33 @@ describe('WithUpdateOperations', () => {
     )
     expect(result).toEqual({ id: 1, name: 'Updated' })
   })
+
+  it.each([
+    ['updateMany', false, false],
+    ['updateFirst', false, false],
+    ['updateUnique', false, true],
+    ['updateLast', false, false],
+    ['updateManyOrThrow', true, false],
+    ['updateFirstOrThrow', true, false],
+    ['updateUniqueOrThrow', true, true],
+    ['updateLastOrThrow', true, false]
+  ] as const)(
+    '%s should hand its guards to the operation, to be checked before updating',
+    async (method, notFound, multiple) => {
+      await (instance as any)[method](
+        { data: { name: 'Updated' } },
+        dummyConfigs
+      )
+
+      expect(UpdateOperation).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        dummyConfigs,
+        {
+          throwRecordNotFoundError: notFound,
+          throwMultipleRecordsFoundForUniqueError: multiple
+        }
+      )
+    }
+  )
 })
