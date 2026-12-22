@@ -4,6 +4,7 @@ import { FindPublicOperation } from '@/operations/find-public/FindPublicOperatio
 import { MultipleRecordsFoundForUniqueError } from '@/errors/MultipleRecordsFoundForUniqueError'
 import { RecordNotFoundError } from '@/errors/RecordNotFoundError'
 import { Constructor } from '@/mixins/Constructor.type'
+import { PublicFindOperations } from '@/types/HolySheetsTable.types'
 
 interface RunParams {
   throwRecordNotFoundError?: boolean
@@ -49,7 +50,7 @@ export function WithPublicFindOperations<
   RecordType extends object,
   TBase extends Constructor<IHolySheetsPublic<RecordType>>
 >(Base: TBase) {
-  return class extends Base {
+  return class extends Base implements PublicFindOperations<RecordType> {
     public async findMany(
       options: OperationOptions<RecordType> = {}
     ): Promise<RecordType[]> {

@@ -11,6 +11,17 @@ import {
   HolySheetsPublicCredentials
 } from '@/mixins/HolySheetsPublicBase/HolySheetsPublicBase'
 import { WithPublicFindOperations } from '@/mixins/WithPublicFindOperations/WithPublicFindOperations'
+import type {
+  HolySheetsConstructor,
+  HolySheetsPublicTable,
+  HolySheetsTable
+} from '@/types/HolySheetsTable.types'
+import type { HolySheetsCredentials } from '@/services/google-sheets/types/credentials.type'
+import type { RecordSchema } from '@/types/RecordSchema.types'
+import type {
+  WhereClause,
+  WhereCondition
+} from '@/services/where/types/where.types'
 
 const HolySheetsComposed = composeMixins(
   HolySheetsBase,
@@ -26,11 +37,24 @@ const HolySheetsPublicComposed = composeMixins(
   WithPublicFindOperations
 )
 
+// The mixins add the operations at runtime, which the type of the composed
+// class cannot express. Each mixin implements one of the interfaces that
+// HolySheetsTable and HolySheetsPublicTable are made of, so the declared
+// methods and the real ones are checked against each other where they are
+// written.
 const HolySheets = Object.assign(HolySheetsComposed, {
   public: (credentials: HolySheetsPublicCredentials) =>
     new HolySheetsPublicComposed(credentials)
-})
+}) as unknown as HolySheetsConstructor
 
 export default HolySheets
 export { DataTypes }
-export type { HolySheetsPublicCredentials }
+export type {
+  HolySheetsCredentials,
+  HolySheetsPublicCredentials,
+  HolySheetsPublicTable,
+  HolySheetsTable,
+  RecordSchema,
+  WhereClause,
+  WhereCondition
+}

@@ -6,6 +6,7 @@ import {
 } from '@/operations/types/BaseOperation.types'
 import { DeleteOperation } from '@/operations/delete/DeleteOperation'
 import { Constructor } from '@/mixins/Constructor.type'
+import { DeleteOperations } from '@/types/HolySheetsTable.types'
 
 interface RunParams {
   throwRecordNotFoundError?: boolean
@@ -49,7 +50,7 @@ export function WithDeleteOperations<
   RecordType extends object,
   TBase extends Constructor<IHolySheets<RecordType>>
 >(Base: TBase) {
-  return class extends Base {
+  return class extends Base implements DeleteOperations<RecordType> {
     public async deleteSlice(
       options: OperationOptionsWithSlice<RecordType>,
       configs: OperationConfigs = { includeMetadata: false }
@@ -102,7 +103,7 @@ export function WithDeleteOperations<
 
     public async deleteAll(
       options: OperationOptions<RecordType>,
-      configs: Omit<OperationConfigs, 'where'>
+      configs: OperationConfigs = { includeMetadata: false }
     ): Promise<RecordType[]> {
       return await runDeleteOperation(this, options, configs)
     }

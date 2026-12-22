@@ -4,54 +4,7 @@ import {
   NormalizedReadCommand,
   ReadDescribeOutput
 } from '@/cli/types'
-import { RecordSchema } from '@/types/RecordSchema.types'
-import { HeaderColumn } from '@/services/header/HeaderService.types'
-import { WhereClause } from '@/services/where/types/where.types'
-
-type PublicReadTable = {
-  defineSchema: (schema: RecordSchema<CliRecord>) => unknown
-  findMany: (options: {
-    where: WhereClause<CliRecord>
-    select?: string[]
-    omit?: string[]
-  }) => Promise<CliRecord[]>
-  findFirst: (options: {
-    where: WhereClause<CliRecord>
-    select?: string[]
-    omit?: string[]
-  }) => Promise<CliRecord | undefined>
-  findUnique: (options: {
-    where: WhereClause<CliRecord>
-    select?: string[]
-    omit?: string[]
-  }) => Promise<CliRecord | undefined>
-  findLast: (options: {
-    where: WhereClause<CliRecord>
-    select?: string[]
-    omit?: string[]
-  }) => Promise<CliRecord | undefined>
-  findManyOrThrow: (options: {
-    where: WhereClause<CliRecord>
-    select?: string[]
-    omit?: string[]
-  }) => Promise<CliRecord[]>
-  findFirstOrThrow: (options: {
-    where: WhereClause<CliRecord>
-    select?: string[]
-    omit?: string[]
-  }) => Promise<CliRecord>
-  findUniqueOrThrow: (options: {
-    where: WhereClause<CliRecord>
-    select?: string[]
-    omit?: string[]
-  }) => Promise<CliRecord>
-  findLastOrThrow: (options: {
-    where: WhereClause<CliRecord>
-    select?: string[]
-    omit?: string[]
-  }) => Promise<CliRecord>
-  getHeaders: () => Promise<HeaderColumn[]>
-}
+import { OperationOptions } from '@/operations/types/BaseOperation.types'
 
 export async function runReadCommand(
   command: NormalizedReadCommand
@@ -60,20 +13,16 @@ export async function runReadCommand(
     spreadsheetId: command.spreadsheetId
   })
 
-  const table = reader.base(command.sheet, {
+  const table = reader.base<CliRecord>(command.sheet, {
     headerRow: command.headerRow,
     skipSheetValidation: command.skipSheetValidation
-  }) as unknown as PublicReadTable
+  })
 
   if (command.schema) {
     table.defineSchema(command.schema)
   }
 
-  const findOptions: {
-    where: WhereClause<CliRecord>
-    select?: string[]
-    omit?: string[]
-  } = {
+  const findOptions: OperationOptions<CliRecord> = {
     where: command.where
   }
 

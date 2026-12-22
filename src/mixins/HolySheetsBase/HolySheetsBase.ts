@@ -6,7 +6,7 @@ import { SheetsAdapterService } from '@/types/SheetsAdapterService'
 import { GoogleSheetsAdapter } from '@/services/google-sheets/adapter/GoogleSheetsAdapter'
 import { HeaderColumn } from '@/services/header/HeaderService.types'
 
-interface HolySheetsBaseOptions {
+export interface HolySheetsBaseOptions {
   headerRow?: number
 }
 

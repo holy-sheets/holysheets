@@ -2,12 +2,13 @@ import { IHolySheets } from '@/mixins/IHolySheets'
 import { InsertOperationOptions } from '@/operations/types/BaseOperation.types'
 import InsertOperation from '@/operations/insert/InsertOperation'
 import { Constructor } from '@/mixins/Constructor.type'
+import { InsertOperations } from '@/types/HolySheetsTable.types'
 
 export function WithInsertOperations<
   RecordType extends object,
   TBase extends Constructor<IHolySheets<RecordType>>
 >(Base: TBase) {
-  return class extends Base {
+  return class extends Base implements InsertOperations<RecordType> {
     public async insert(
       options: InsertOperationOptions<Partial<RecordType>>
     ): Promise<RecordType[]> {

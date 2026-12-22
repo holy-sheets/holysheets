@@ -11,7 +11,7 @@ export interface HolySheetsPublicCredentials {
   spreadsheetId: string
 }
 
-interface HolySheetsPublicBaseOptions {
+export interface HolySheetsPublicBaseOptions {
   headerRow?: number
   skipSheetValidation?: boolean
 }

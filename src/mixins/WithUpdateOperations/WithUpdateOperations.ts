@@ -5,6 +5,7 @@ import {
 } from '@/operations/types/BaseOperation.types'
 import { UpdateOperation } from '@/operations/update/UpdateOperation'
 import { Constructor } from '@/mixins/Constructor.type'
+import { UpdateOperations } from '@/types/HolySheetsTable.types'
 
 interface UpdateOptions<RecordType> {
   where?: UpdateOperationOptions<RecordType>['where']
@@ -55,7 +56,7 @@ export function WithUpdateOperations<
   RecordType extends object,
   TBase extends Constructor<IHolySheets<RecordType>>
 >(Base: TBase) {
-  return class extends Base {
+  return class extends Base implements UpdateOperations<RecordType> {
     public async updateMany(
       options: UpdateOptions<RecordType>,
       configs: OperationConfigs = { includeMetadata: false }

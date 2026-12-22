@@ -5,7 +5,7 @@ import { WhereClause } from '@/services/where/types/where.types'
 import { SheetsAdapterService } from '@/types/SheetsAdapterService'
 
 export type OperationConfigs = {
-  includeMetadata: boolean
+  includeMetadata?: boolean
   returnRecords?: boolean
 }
 
