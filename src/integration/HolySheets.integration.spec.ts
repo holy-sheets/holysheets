@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import HolySheets from '@/index'
 import { MultipleRecordsFoundForUniqueError } from '@/errors/MultipleRecordsFoundForUniqueError'
 import { RecordNotFoundError } from '@/errors/RecordNotFoundError'
+import { SheetAlreadyExistsError } from '@/errors/SheetAlreadyExistsError'
+import { DuplicatedHeaderError } from '@/errors/DuplicatedHeaderError'
+import { NoHeadersError } from '@/errors/NoHeadersError'
 
 /**
  * End-to-end tests for the authenticated mode.
@@ -10,11 +13,16 @@ import { RecordNotFoundError } from '@/errors/RecordNotFoundError'
  * in-memory fake of the Google Sheets REST client. The fake mimics the parts
  * of the real API that matter for row arithmetic: A1 ranges, per-range
  * trimming of trailing empty cells/rows, and row deletion by 0-based index.
+ * It also adds sheets the way the real API does: titles are unique without
+ * regard to case, cells outside the grid cannot be written, and a batch of
+ * requests is applied entirely or not at all.
  */
 
 interface FakeSheet {
   sheetId: number
   grid: string[][]
+  rowCount?: number
+  columnCount?: number
 }
 
 const { spreadsheets, fakeApi } = vi.hoisted(() => {
@@ -88,8 +96,16 @@ const { spreadsheets, fakeApi } = vi.hoisted(() => {
       get: async ({ spreadsheetId }: { spreadsheetId: string }) => ({
         data: {
           sheets: [...(spreadsheets.get(spreadsheetId) ?? [])].map(
-            ([title, sheet]) => ({
-              properties: { title, sheetId: sheet.sheetId }
+            ([title, sheet], index) => ({
+              properties: {
+                title,
+                sheetId: sheet.sheetId,
+                index,
+                gridProperties: {
+                  rowCount: sheet.rowCount ?? 1000,
+                  columnCount: sheet.columnCount ?? 26
+                }
+              }
             })
           )
         }
@@ -104,18 +120,96 @@ const { spreadsheets, fakeApi } = vi.hoisted(() => {
         if (requestBody.requests.length === 0) {
           throw new Error('Must specify at least one request.')
         }
-        for (const request of requestBody.requests) {
-          const { sheetId, startIndex, endIndex } =
-            request.deleteDimension.range
-          const sheet = [...(spreadsheets.get(spreadsheetId)?.values() ?? [])]
-            .filter(candidate => candidate.sheetId === sheetId)
-            .at(0)
-          if (!sheet) {
+        // Requests are applied to a copy that replaces the spreadsheet only
+        // when all of them succeed.
+        let draft: [string, FakeSheet][] = [
+          ...(spreadsheets.get(spreadsheetId) ?? [])
+        ].map(([title, sheet]) => [
+          title,
+          { ...sheet, grid: sheet.grid.map(row => [...row]) }
+        ])
+        const sheetWithId = (sheetId: number): FakeSheet => {
+          const entry = draft.find(([, sheet]) => sheet.sheetId === sheetId)
+          if (!entry) {
             throw new Error(`No sheet with id: ${sheetId}`)
           }
-          sheet.grid.splice(startIndex, endIndex - startIndex)
+          return entry[1]
         }
-        return { data: {} }
+        const replies: any[] = []
+
+        requestBody.requests.forEach((request, position) => {
+          if (request.addSheet) {
+            const { title, sheetId, index, gridProperties } =
+              request.addSheet.properties
+            if (
+              draft.some(([name]) => name.toLowerCase() === title.toLowerCase())
+            ) {
+              throw new Error(
+                `Invalid requests[${position}].addSheet: A sheet with the name "${title}" already exists. Please enter another name.`
+              )
+            }
+            if (draft.some(([, sheet]) => sheet.sheetId === sheetId)) {
+              throw new Error(
+                `Invalid requests[${position}].addSheet: A sheet with the ID "${sheetId}" already exists.`
+              )
+            }
+            const sheet: FakeSheet = {
+              sheetId,
+              grid: [],
+              rowCount: gridProperties?.rowCount ?? 1000,
+              columnCount: gridProperties?.columnCount ?? 26
+            }
+            const at = index ?? draft.length
+            draft = [...draft.slice(0, at), [title, sheet], ...draft.slice(at)]
+            replies.push({
+              addSheet: {
+                properties: {
+                  sheetId,
+                  title,
+                  index: at,
+                  gridProperties: {
+                    rowCount: sheet.rowCount,
+                    columnCount: sheet.columnCount
+                  }
+                }
+              }
+            })
+          } else if (request.updateCells) {
+            const { start, rows } = request.updateCells
+            const sheet = sheetWithId(start.sheetId)
+            rows.forEach((row: any, offset: number) => {
+              const values: string[] = row.values.map(
+                (cell: any) => cell.userEnteredValue.stringValue
+              )
+              const lastColumn = start.columnIndex + values.length
+              if (lastColumn > (sheet.columnCount ?? 26)) {
+                throw new Error(
+                  `Invalid requests[${position}].updateCells: Attempting to write column: ${lastColumn - 1}, beyond the last requested column of: ${(sheet.columnCount ?? 26) - 1}`
+                )
+              }
+              const rowIndex = start.rowIndex + offset
+              while (sheet.grid.length <= rowIndex) {
+                sheet.grid.push([])
+              }
+              values.forEach((value, column) => {
+                sheet.grid[rowIndex][start.columnIndex + column] = value
+              })
+            })
+            replies.push({})
+          } else if (request.deleteDimension) {
+            const { sheetId, startIndex, endIndex } =
+              request.deleteDimension.range
+            sheetWithId(sheetId).grid.splice(startIndex, endIndex - startIndex)
+            replies.push({})
+          } else {
+            throw new Error(
+              `Unsupported request in fake: ${Object.keys(request).join(', ')}`
+            )
+          }
+        })
+
+        spreadsheets.set(spreadsheetId, new Map(draft))
+        return { data: { replies } }
       },
       values: {
         get: async (params: { spreadsheetId: string; range: string }) => ({
@@ -199,6 +293,10 @@ function seed(spreadsheetId: string, sheetName: string, grid: string[][]) {
 
 function gridOf(spreadsheetId: string, sheetName: string): string[][] {
   return spreadsheets.get(spreadsheetId)?.get(sheetName)?.grid ?? []
+}
+
+function tabsOf(spreadsheetId: string): string[] {
+  return [...(spreadsheets.get(spreadsheetId)?.keys() ?? [])]
 }
 
 function connect<RecordType extends object = User>(
@@ -504,6 +602,149 @@ describe('HolySheets (authenticated) against an in-memory Sheets API', () => {
         name: 'Eve',
         role: 'user'
       })
+    })
+  })
+
+  describe('creating sheets', () => {
+    // A real spreadsheet always has at least one sheet.
+    const open = () => {
+      seed('book', 'Sheet1', [])
+      return new HolySheets({ spreadsheetId: 'book', auth: {} as any })
+    }
+
+    it('creates a sheet with headers that is ready to insert into and read', async () => {
+      const db = open()
+
+      const created = await db.createSheet('Users', {
+        headers: ['id', 'name', 'role']
+      })
+
+      expect(created).toEqual({
+        sheetId: expect.any(Number),
+        title: 'Users',
+        index: 1,
+        rowCount: 1000,
+        columnCount: 26,
+        headers: ['id', 'name', 'role']
+      })
+      expect(tabsOf('book')).toEqual(['Sheet1', 'Users'])
+      expect(gridOf('book', 'Users')).toEqual([['id', 'name', 'role']])
+
+      const users = db.base<User>('Users')
+      await users.insert({
+        data: [
+          { id: '1', name: 'Alice', role: 'admin' },
+          { id: '2', name: 'Bob', role: 'user' }
+        ]
+      })
+
+      expect(gridOf('book', 'Users')).toEqual([
+        ['id', 'name', 'role'],
+        ['1', 'Alice', 'admin'],
+        ['2', 'Bob', 'user']
+      ])
+      expect(await users.findMany({ where: { role: 'user' } })).toEqual([
+        { id: '2', name: 'Bob', role: 'user' }
+      ])
+    })
+
+    it('gives the new sheet an ID no other sheet has', async () => {
+      const db = open()
+      seed('book', 'Orders', [['id']])
+
+      const created = await db.createSheet('Users', { headers: ['id'] })
+
+      expect([0, 1]).not.toContain(created.sheetId)
+      // deleting rows goes by sheet ID: it must reach the new sheet only
+      const users = db.base<{ id: string }>('Users')
+      await users.insert({ data: [{ id: '1' }, { id: '2' }] })
+      await users.deleteMany({ where: { id: '1' } })
+      expect(gridOf('book', 'Users')).toEqual([['id'], ['2']])
+      expect(gridOf('book', 'Orders')).toEqual([['id']])
+    })
+
+    it('creates an empty sheet when no headers are given', async () => {
+      const db = open()
+
+      const created = await db.createSheet('Notes')
+
+      expect(created.headers).toEqual([])
+      expect(gridOf('book', 'Notes')).toEqual([])
+      await expect(
+        db.base('Notes').insert({ data: [{ text: 'hello' }] })
+      ).rejects.toThrow(NoHeadersError)
+    })
+
+    it.each(['Users', 'users', 'USERS'])(
+      'rejects "%s" when the sheet exists and leaves it untouched',
+      async name => {
+        const db = open()
+        seed('book', 'Users', USERS)
+
+        await expect(
+          db.createSheet(name, { headers: ['other'] })
+        ).rejects.toThrow(SheetAlreadyExistsError)
+        expect(tabsOf('book')).toEqual(['Sheet1', 'Users'])
+        expect(gridOf('book', 'Users')).toEqual(USERS)
+      }
+    )
+
+    it('creates nothing when the headers are invalid', async () => {
+      const db = open()
+
+      await expect(
+        db.createSheet('Users', { headers: ['id', 'id'] })
+      ).rejects.toThrow(DuplicatedHeaderError)
+      expect(tabsOf('book')).toEqual(['Sheet1'])
+    })
+
+    it('fits more headers than the default 26 columns', async () => {
+      const db = open()
+      const headers = Array.from({ length: 30 }, (_, i) => `column_${i + 1}`)
+
+      const created = await db.createSheet('Wide', { headers })
+
+      expect(created.columnCount).toBe(30)
+      expect(gridOf('book', 'Wide')).toEqual([headers])
+      expect(await db.base('Wide').getHeaders()).toHaveLength(30)
+    })
+
+    it('places the sheet at the requested position with the requested size', async () => {
+      const db = open()
+      seed('book', 'Orders', [['id']])
+
+      const created = await db.createSheet('Users', {
+        headers: ['id'],
+        index: 0,
+        rowCount: 50,
+        columnCount: 5
+      })
+
+      expect(created).toMatchObject({ index: 0, rowCount: 50, columnCount: 5 })
+      expect(tabsOf('book')).toEqual(['Users', 'Sheet1', 'Orders'])
+    })
+
+    it('keeps the instance on its current sheet', async () => {
+      const db = open()
+      seed('book', 'Orders', [['id'], ['7']])
+      const orders = db.base<{ id: string }>('Orders')
+
+      await db.createSheet('Users', { headers: ['id', 'name'] })
+
+      expect(await orders.findMany()).toEqual([{ id: '7' }])
+    })
+
+    it('reads the headers of a recreated sheet, not the ones cached before', async () => {
+      const db = open()
+      seed('book', 'Users', USERS)
+      await db.base('Users').getHeaders()
+      spreadsheets.get('book')?.delete('Users')
+
+      await db.createSheet('Users', { headers: ['email'] })
+
+      expect(await db.base('Users').getHeaders()).toEqual([
+        { header: 'email', column: 0 }
+      ])
     })
   })
 })

@@ -1,6 +1,10 @@
 import type { HeaderColumn } from '@/services/header/HeaderService.types'
 import type { HolySheetsCredentials } from '@/services/google-sheets/types/credentials.type'
 import type { RecordSchema } from '@/types/RecordSchema.types'
+import type {
+  CreatedSheet,
+  CreateSheetOptions
+} from '@/types/CreateSheet.types'
 import type { SheetsAdapterService } from '@/types/SheetsAdapterService'
 import type {
   InsertOperationOptions,
@@ -290,6 +294,16 @@ export interface HolySheetsTable<RecordType extends object = AnyRecord>
   ) => HolySheetsTable<TableRecord>
   defineSchema: (schema: RecordSchema<RecordType>) => this
   getHeaders: () => Promise<HeaderColumn[]>
+  /**
+   * Adds a sheet (tab) to the spreadsheet, with a header row when `headers`
+   * is given. The instance keeps pointing at the sheet it was on: call
+   * `base(name)` to work with the new one. Rejects with
+   * `SheetAlreadyExistsError` when the spreadsheet has a sheet with that name.
+   */
+  createSheet: (
+    name: string,
+    options?: CreateSheetOptions
+  ) => Promise<CreatedSheet>
 }
 
 /**

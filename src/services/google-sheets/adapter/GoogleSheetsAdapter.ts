@@ -1,6 +1,9 @@
 import { HolySheetsCredentials } from '@/services/google-sheets/types/credentials.type'
 import { AuthClient } from '@/services/google-sheets/types/credentials.type'
-import { SheetsAdapterService } from '@/types/SheetsAdapterService'
+import {
+  AddSheetParams,
+  SheetsAdapterService
+} from '@/types/SheetsAdapterService'
 import { google, sheets_v4 } from 'googleapis'
 import { IGoogleSheetsService } from '../IGoogleSheetsService'
 import { GoogleSheetsService } from '../GoogleSheetsService'
@@ -9,6 +12,33 @@ import {
   getSingleRowNotation
 } from '../helpers/notation'
 import { SheetNotFoundError } from '@/errors/SheetNotFoundError'
+import { SheetAlreadyExistsError } from '@/errors/SheetAlreadyExistsError'
+
+// Sheet IDs are non-negative 32-bit integers.
+const MAX_SHEET_ID = 2 ** 31 - 1
+// Columns of a sheet created without an explicit grid size.
+const DEFAULT_COLUMN_COUNT = 26
+
+// Google compares sheet titles without regard to case.
+function sameTitle(a: string | null | undefined, b: string): boolean {
+  return a?.toLowerCase() === b.toLowerCase()
+}
+
+function isBadRequest(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { status?: unknown }).status === 400
+  )
+}
+
+function pickSheetId(used: Set<number>): number {
+  let sheetId: number
+  do {
+    sheetId = Math.floor(Math.random() * MAX_SHEET_ID) + 1
+  } while (used.has(sheetId))
+  return sheetId
+}
 
 export class GoogleSheetsAdapter implements SheetsAdapterService {
   private readonly sheets: sheets_v4.Sheets
@@ -138,6 +168,88 @@ export class GoogleSheetsAdapter implements SheetsAdapterService {
       throw new SheetNotFoundError(sheetName)
     }
     return sheet.properties?.sheetId ?? 0
+  }
+
+  async addSheet({
+    title,
+    headers = [],
+    index,
+    rowCount,
+    columnCount
+  }: AddSheetParams): Promise<sheets_v4.Schema$SheetProperties> {
+    const spreadsheet = await this.getSpreadsheet()
+    const existing = (spreadsheet.sheets ?? []).map(sheet => sheet.properties)
+
+    if (existing.some(sheet => sameTitle(sheet?.title, title))) {
+      throw new SheetAlreadyExistsError(title)
+    }
+
+    // Choosing the ID here lets the header row be written in the same
+    // request that creates the sheet.
+    const sheetId = pickSheetId(
+      new Set(existing.map(sheet => sheet?.sheetId ?? 0))
+    )
+
+    const gridProperties: sheets_v4.Schema$GridProperties = {}
+    if (rowCount !== undefined) {
+      gridProperties.rowCount = rowCount
+    }
+    if (columnCount !== undefined || headers.length > DEFAULT_COLUMN_COUNT) {
+      gridProperties.columnCount = Math.max(columnCount ?? 0, headers.length)
+    }
+
+    const properties: sheets_v4.Schema$SheetProperties = { sheetId, title }
+    if (index !== undefined) {
+      properties.index = index
+    }
+    if (Object.keys(gridProperties).length > 0) {
+      properties.gridProperties = gridProperties
+    }
+
+    const requests: sheets_v4.Schema$Request[] = [{ addSheet: { properties } }]
+    if (headers.length > 0) {
+      requests.push({
+        updateCells: {
+          start: { sheetId, rowIndex: 0, columnIndex: 0 },
+          rows: [
+            {
+              // stringValue keeps a header such as "2024" or "=total" as text.
+              values: headers.map(header => ({
+                userEnteredValue: { stringValue: header }
+              }))
+            }
+          ],
+          fields: 'userEnteredValue'
+        }
+      })
+    }
+
+    try {
+      const response = await this.sheets.spreadsheets.batchUpdate({
+        spreadsheetId: this.spreadsheetId,
+        requestBody: { requests }
+      })
+      return response.data.replies?.[0]?.addSheet?.properties ?? properties
+    } catch (error: unknown) {
+      // The request can be refused because another writer created the sheet
+      // after the check above. Google words that error in the spreadsheet's
+      // language, so look at the spreadsheet again instead of at the message.
+      if (isBadRequest(error) && (await this.hasSheet(title))) {
+        throw new SheetAlreadyExistsError(title)
+      }
+      throw error
+    }
+  }
+
+  private async hasSheet(title: string): Promise<boolean> {
+    try {
+      const spreadsheet = await this.getSpreadsheet()
+      return (spreadsheet.sheets ?? []).some(sheet =>
+        sameTitle(sheet.properties?.title, title)
+      )
+    } catch {
+      return false
+    }
   }
 
   getAuth(): AuthClient {

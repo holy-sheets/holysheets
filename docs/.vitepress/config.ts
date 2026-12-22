@@ -56,6 +56,7 @@ export default defineConfig({
           text: 'Guides',
           items: [
             { text: 'Public Mode', link: '/en/guides/public-mode' },
+            { text: 'Creating Sheets', link: '/en/guides/creating-sheets' },
             { text: 'Inserting Data', link: '/en/guides/inserting-data' },
             { text: 'Finding Data', link: '/en/guides/finding-data' },
             { text: 'Updating Data', link: '/en/guides/updating-data' },

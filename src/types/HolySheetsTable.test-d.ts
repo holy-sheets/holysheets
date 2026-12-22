@@ -1,6 +1,8 @@
 import { describe, expectTypeOf, it } from 'vitest'
 import HolySheets, { DataTypes } from '@/index'
 import type {
+  CreatedSheet,
+  CreateSheetOptions,
   HolySheetsCredentials,
   HolySheetsPublicTable,
   HolySheetsTable
@@ -69,6 +71,32 @@ describe('authenticated table', () => {
     ).toEqualTypeOf<HolySheetsTable<User>>()
   })
 
+  it('creates sheets', () => {
+    expectTypeOf(
+      users.createSheet('Orders')
+    ).resolves.toEqualTypeOf<CreatedSheet>()
+    expectTypeOf(
+      users.createSheet('Orders', {
+        headers: ['id', 'total'],
+        index: 0,
+        rowCount: 100,
+        columnCount: 5
+      })
+    ).resolves.toEqualTypeOf<CreatedSheet>()
+    expectTypeOf<CreateSheetOptions['headers']>().toEqualTypeOf<
+      readonly string[] | undefined
+    >()
+    // a column list declared once with `as const` can be passed as it is
+    const columns = ['id', 'total'] as const
+    expectTypeOf(
+      users.createSheet('Orders', { headers: columns })
+    ).resolves.toEqualTypeOf<CreatedSheet>()
+    // @ts-expect-error a sheet needs a name
+    void users.createSheet()
+    // @ts-expect-error headers are column names
+    void users.createSheet('Orders', { headers: [1, 2] })
+  })
+
   it('rejects columns and filters that do not exist', () => {
     // @ts-expect-error unknown column in where
     void users.findMany({ where: { nmae: 'Ana' } })
@@ -104,6 +132,7 @@ describe('public table', () => {
     expectTypeOf(reader).not.toHaveProperty('updateMany')
     expectTypeOf(reader).not.toHaveProperty('deleteMany')
     expectTypeOf(reader).not.toHaveProperty('clearMany')
+    expectTypeOf(reader).not.toHaveProperty('createSheet')
   })
 
   it('rejects columns that do not exist', () => {

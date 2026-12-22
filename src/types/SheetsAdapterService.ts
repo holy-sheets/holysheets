@@ -15,6 +15,14 @@ import { AuthClient } from '@/services/google-sheets/types/credentials.type'
 /**
  * Interface representing a service for interacting with Google Sheets.
  */
+export interface AddSheetParams {
+  title: string
+  headers?: readonly string[]
+  index?: number
+  rowCount?: number
+  columnCount?: number
+}
+
 export interface SheetsAdapterService {
   /**
    * Retrieves a single row from the specified sheet.
@@ -102,6 +110,17 @@ export interface SheetsAdapterService {
     rowIndexes: number[],
     data: (string | null)[][]
   ) => Promise<void>
+
+  /**
+   * Adds a sheet to the spreadsheet, with its header row when headers are
+   * given. Both are applied in one request: either the sheet exists with its
+   * headers afterwards, or nothing changed.
+   *
+   * @param sheet - The title of the sheet and its optional headers, position and grid size.
+   * @returns A promise that resolves with the properties of the new sheet.
+   * @throws {SheetAlreadyExistsError} If the spreadsheet has a sheet with that title.
+   */
+  addSheet: (sheet: AddSheetParams) => Promise<sheets_v4.Schema$SheetProperties>
 
   /**
    * Gets the authentication client used to access the Google Sheets API.

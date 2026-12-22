@@ -19,6 +19,10 @@ import type {
 import type { HolySheetsCredentials } from '@/services/google-sheets/types/credentials.type'
 import type { RecordSchema } from '@/types/RecordSchema.types'
 import type {
+  CreatedSheet,
+  CreateSheetOptions
+} from '@/types/CreateSheet.types'
+import type {
   WhereClause,
   WhereCondition
 } from '@/services/where/types/where.types'
@@ -50,6 +54,8 @@ const HolySheets = Object.assign(HolySheetsComposed, {
 export default HolySheets
 export { DataTypes }
 export type {
+  CreatedSheet,
+  CreateSheetOptions,
   HolySheetsCredentials,
   HolySheetsPublicCredentials,
   HolySheetsPublicTable,

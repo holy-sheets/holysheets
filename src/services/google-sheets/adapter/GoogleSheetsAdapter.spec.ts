@@ -3,6 +3,7 @@ import { GoogleSheetsAdapter } from './GoogleSheetsAdapter'
 import { HolySheetsCredentials } from '@/services/google-sheets/types/credentials.type'
 import { IGoogleSheetsService } from '@/services/google-sheets/IGoogleSheetsService'
 import { SheetNotFoundError } from '@/errors/SheetNotFoundError'
+import { SheetAlreadyExistsError } from '@/errors/SheetAlreadyExistsError'
 
 vi.mock('../GoogleSheetsService')
 
@@ -36,9 +37,9 @@ describe('GoogleSheetsAdapter', () => {
 
   it('should get a single row', async () => {
     const expectedRow = ['A1', 'B1', 'C1']
-    ;(mockSheetService.getValues as ReturnType<typeof vi.fn>).mockResolvedValue([
-      expectedRow
-    ])
+    ;(mockSheetService.getValues as ReturnType<typeof vi.fn>).mockResolvedValue(
+      [expectedRow]
+    )
 
     const result = await adapter.getSingleRow('Sheet1', 1)
 
@@ -47,9 +48,9 @@ describe('GoogleSheetsAdapter', () => {
   })
 
   it('should get multiple rows', async () => {
-    ;(mockSheetService.batchGetValues as ReturnType<typeof vi.fn>).mockResolvedValue(
-      [[['A1', 'B1']], [['A2', 'B2']]]
-    )
+    ;(
+      mockSheetService.batchGetValues as ReturnType<typeof vi.fn>
+    ).mockResolvedValue([[['A1', 'B1']], [['A2', 'B2']]])
 
     const result = await adapter.getMultipleRows('Sheet1', [1, 2])
 
@@ -75,9 +76,12 @@ describe('GoogleSheetsAdapter', () => {
   })
 
   it('should get multiple columns', async () => {
-    ;(mockSheetService.batchGetValues as ReturnType<typeof vi.fn>).mockResolvedValue(
-      [[['A1'], ['A2']], [['B1'], ['B2']]]
-    )
+    ;(
+      mockSheetService.batchGetValues as ReturnType<typeof vi.fn>
+    ).mockResolvedValue([
+      [['A1'], ['A2']],
+      [['B1'], ['B2']]
+    ])
 
     const result = await adapter.getMultipleColumns('Sheet1', [1, 2])
 
@@ -244,9 +248,9 @@ describe('GoogleSheetsAdapter', () => {
   describe('sparse data', () => {
     it('should return an empty row when the requested row is blank', async () => {
       // The API omits `values` for an empty range.
-      ;(mockSheetService.getValues as ReturnType<typeof vi.fn>).mockResolvedValue(
-        []
-      )
+      ;(
+        mockSheetService.getValues as ReturnType<typeof vi.fn>
+      ).mockResolvedValue([])
 
       await expect(adapter.getSingleRow('Sheet1', 1)).resolves.toEqual([])
     })
@@ -266,9 +270,9 @@ describe('GoogleSheetsAdapter', () => {
         mockSheetService.batchGetValues as ReturnType<typeof vi.fn>
       ).mockResolvedValue([[['Alice'], [], ['Carol']]])
 
-      await expect(adapter.getMultipleColumns('Sheet1', [0])).resolves.toEqual(
-        [['Alice', '', 'Carol']]
-      )
+      await expect(adapter.getMultipleColumns('Sheet1', [0])).resolves.toEqual([
+        ['Alice', '', 'Carol']
+      ])
     })
   })
 
@@ -336,5 +340,211 @@ describe('GoogleSheetsAdapter', () => {
     expect(
       requests.map((request: any) => request.deleteDimension.range.startIndex)
     ).toEqual([4, 2])
+  })
+
+  describe('addSheet', () => {
+    const existingSheets = {
+      data: {
+        sheets: [
+          { properties: { title: 'Sheet1', sheetId: 0 } },
+          { properties: { title: 'Orders', sheetId: 77 } }
+        ]
+      }
+    }
+
+    const mocks = () => (adapter as any).sheets.spreadsheets
+
+    const sentRequests = () =>
+      mocks().batchUpdate.mock.calls[0][0].requestBody.requests
+
+    beforeEach(() => {
+      mocks().get.mockResolvedValue(existingSheets)
+      mocks().batchUpdate.mockImplementation(async ({ requestBody }: any) => ({
+        data: {
+          replies: [
+            {
+              addSheet: {
+                properties: {
+                  ...requestBody.requests[0].addSheet.properties,
+                  index: 2,
+                  gridProperties: { rowCount: 1000, columnCount: 26 }
+                }
+              }
+            }
+          ]
+        }
+      }))
+    })
+
+    it('creates the sheet and its header row in a single request', async () => {
+      const properties = await adapter.addSheet({
+        title: 'Users',
+        headers: ['id', 'name']
+      })
+
+      expect(mocks().batchUpdate).toHaveBeenCalledTimes(1)
+      expect(mocks().batchUpdate.mock.calls[0][0].spreadsheetId).toBe(
+        credentials.spreadsheetId
+      )
+      const [addSheet, updateCells] = sentRequests()
+      const { sheetId } = addSheet.addSheet.properties
+      expect(addSheet).toEqual({
+        addSheet: { properties: { sheetId, title: 'Users' } }
+      })
+      expect(updateCells).toEqual({
+        updateCells: {
+          start: { sheetId, rowIndex: 0, columnIndex: 0 },
+          rows: [
+            {
+              values: [
+                { userEnteredValue: { stringValue: 'id' } },
+                { userEnteredValue: { stringValue: 'name' } }
+              ]
+            }
+          ],
+          fields: 'userEnteredValue'
+        }
+      })
+      expect(properties).toEqual({
+        sheetId,
+        title: 'Users',
+        index: 2,
+        gridProperties: { rowCount: 1000, columnCount: 26 }
+      })
+    })
+
+    it('sends only the addSheet request when there are no headers', async () => {
+      await adapter.addSheet({ title: 'Empty' })
+
+      expect(sentRequests()).toHaveLength(1)
+      expect(sentRequests()[0].addSheet.properties.title).toBe('Empty')
+    })
+
+    it('passes the position and the grid size along', async () => {
+      await adapter.addSheet({
+        title: 'Users',
+        index: 0,
+        rowCount: 50,
+        columnCount: 8
+      })
+
+      expect(sentRequests()[0].addSheet.properties).toMatchObject({
+        title: 'Users',
+        index: 0,
+        gridProperties: { rowCount: 50, columnCount: 8 }
+      })
+    })
+
+    it('widens the grid when the headers do not fit the default 26 columns', async () => {
+      const headers = Array.from({ length: 30 }, (_, i) => `column_${i + 1}`)
+
+      await adapter.addSheet({ title: 'Wide', headers })
+
+      expect(sentRequests()[0].addSheet.properties.gridProperties).toEqual({
+        columnCount: 30
+      })
+    })
+
+    it('widens a requested grid that is narrower than the headers', async () => {
+      await adapter.addSheet({
+        title: 'Users',
+        headers: ['id', 'name', 'email'],
+        columnCount: 2
+      })
+
+      expect(
+        sentRequests()[0].addSheet.properties.gridProperties.columnCount
+      ).toBe(3)
+    })
+
+    it('leaves the grid to Google when nothing asks for a size', async () => {
+      await adapter.addSheet({ title: 'Users', headers: ['id'] })
+
+      expect(sentRequests()[0].addSheet.properties).not.toHaveProperty(
+        'gridProperties'
+      )
+    })
+
+    it('never reuses the ID of an existing sheet', async () => {
+      // 77 is taken by "Orders": the first draw must be discarded.
+      const random = vi
+        .spyOn(Math, 'random')
+        .mockReturnValueOnce(76 / (2 ** 31 - 1))
+        .mockReturnValueOnce(499 / (2 ** 31 - 1))
+
+      await adapter.addSheet({ title: 'Users' })
+
+      expect(sentRequests()[0].addSheet.properties.sheetId).toBe(500)
+      random.mockRestore()
+    })
+
+    it.each(['Orders', 'orders', 'ORDERS'])(
+      'rejects "%s" when a sheet with that name exists, without writing',
+      async title => {
+        await expect(adapter.addSheet({ title })).rejects.toThrow(
+          SheetAlreadyExistsError
+        )
+        expect(mocks().batchUpdate).not.toHaveBeenCalled()
+      }
+    )
+
+    describe('when Google refuses the request', () => {
+      // Google answers in the language of the spreadsheet, here pt-BR.
+      const refusal = (message: string, status = 400) =>
+        Object.assign(new Error(message), { status })
+      const withUsers = {
+        data: {
+          sheets: [
+            ...existingSheets.data.sheets,
+            { properties: { title: 'users', sheetId: 9 } }
+          ]
+        }
+      }
+
+      it('reports a sheet that someone else created in the meantime', async () => {
+        mocks()
+          .get.mockResolvedValueOnce(existingSheets)
+          .mockResolvedValueOnce(withUsers)
+        mocks().batchUpdate.mockRejectedValue(
+          refusal(
+            'Invalid requests[0].addSheet: Já existe uma página chamada "Users". Insira outro nome.'
+          )
+        )
+
+        await expect(adapter.addSheet({ title: 'Users' })).rejects.toThrow(
+          SheetAlreadyExistsError
+        )
+        expect(mocks().get).toHaveBeenCalledTimes(2)
+      })
+
+      it('keeps the original error when the sheet is still not there', async () => {
+        const failure = refusal(
+          'Invalid requests[0].addSheet: gridProperties.rowCount must be positive'
+        )
+        mocks().batchUpdate.mockRejectedValue(failure)
+
+        await expect(
+          adapter.addSheet({ title: 'Users', rowCount: 0 })
+        ).rejects.toBe(failure)
+      })
+
+      it('keeps the original error when the spreadsheet cannot be read again', async () => {
+        const failure = refusal('Invalid requests[0].addSheet')
+        mocks()
+          .get.mockResolvedValueOnce(existingSheets)
+          .mockRejectedValueOnce(new Error('network'))
+        mocks().batchUpdate.mockRejectedValue(failure)
+
+        await expect(adapter.addSheet({ title: 'Users' })).rejects.toBe(failure)
+      })
+
+      it('does not look again for errors that are not a refusal', async () => {
+        const failure = refusal('The caller does not have permission', 403)
+        mocks().batchUpdate.mockRejectedValue(failure)
+
+        await expect(adapter.addSheet({ title: 'Users' })).rejects.toBe(failure)
+        expect(mocks().get).toHaveBeenCalledTimes(1)
+      })
+    })
   })
 })
