@@ -1,3 +1,10 @@
+# [2.6.0](https://github.com/holy-sheets/holysheets/compare/v2.5.3...v2.6.0) (2026-12-22)
+
+
+### Features
+
+* add createSheet to create a sheet with its header row ([83bfb76](https://github.com/holy-sheets/holysheets/commit/83bfb7661bfd535820fd52bfc2c23dfcbae8dc17)), closes [#17](https://github.com/holy-sheets/holysheets/issues/17)
+
 ## [2.5.3](https://github.com/holy-sheets/holysheets/compare/v2.5.2...v2.5.3) (2026-12-22)
 
 
