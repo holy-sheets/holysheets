@@ -15,6 +15,10 @@
     "holysheets": "./dist/cli.js"
   },
   "type": "module",
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
   "scripts": {
     "build": "tsup",
     "clean": "rm -rf dist",
