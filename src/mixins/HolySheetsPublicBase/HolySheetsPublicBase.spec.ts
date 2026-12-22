@@ -119,9 +119,9 @@ describe('HolySheetsPublicBase', () => {
     const headers = await base.getHeaders()
 
     expect(headers).toEqual([
-      { header: 'name', column: 0 },
-      { header: 'age', column: 1 },
-      { header: 'city', column: 2 }
+      { header: 'name', column: 0, type: 'string' },
+      { header: 'age', column: 1, type: 'number' },
+      { header: 'city', column: 2, type: 'string' }
     ])
     expect(fetchSpy).toHaveBeenCalledTimes(2)
   })
@@ -290,7 +290,9 @@ describe('HolySheetsPublicBase', () => {
     base.base('moves')
     const headers = await base.getHeaders()
 
-    expect(headers).toEqual([{ header: 'move_name', column: 0 }])
+    expect(headers).toEqual([
+      { header: 'move_name', column: 0, type: 'string' }
+    ])
     expect(fetchSpy).toHaveBeenCalledTimes(2)
   })
 
@@ -324,7 +326,7 @@ describe('HolySheetsPublicBase', () => {
     base.base(quotedName)
     const headers = await base.getHeaders()
 
-    expect(headers).toEqual([{ header: 'name', column: 0 }])
+    expect(headers).toEqual([{ header: 'name', column: 0, type: 'string' }])
     expect(fetchSpy).toHaveBeenCalledTimes(2)
   })
 
@@ -358,7 +360,7 @@ describe('HolySheetsPublicBase', () => {
     base.base('Pokemon Moves')
     const headers = await base.getHeaders()
 
-    expect(headers).toEqual([{ header: 'name', column: 0 }])
+    expect(headers).toEqual([{ header: 'name', column: 0, type: 'string' }])
     expect(fetchSpy).toHaveBeenCalledTimes(2)
   })
 
@@ -381,7 +383,75 @@ describe('HolySheetsPublicBase', () => {
     base.base('AnySheetName', { skipSheetValidation: true })
     const headers = await base.getHeaders()
 
-    expect(headers).toEqual([{ header: 'name', column: 0 }])
+    expect(headers).toEqual([{ header: 'name', column: 0, type: 'string' }])
     expect(fetchSpy).toHaveBeenCalledTimes(1)
+  })
+
+  describe('header row', () => {
+    const headersPayload = {
+      version: '0.6',
+      reqId: '0',
+      status: 'ok',
+      table: { cols: [{ id: 'A', label: 'name', type: 'string' }], rows: [] }
+    }
+
+    const requestedGvizUrl = async (headerRow?: number) => {
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(createJsonResponse(headersPayload))
+      const base = new HolySheetsPublicBase({ spreadsheetId: 'test-id' })
+      base.base('Sheet1', { headerRow, skipSheetValidation: true })
+      await base.getHeaders()
+      return new URL(String(fetchSpy.mock.calls[0][0]))
+    }
+
+    it('should query from the first row by default', async () => {
+      const url = await requestedGvizUrl()
+      expect(url.searchParams.get('headers')).toBe('1')
+      expect(url.searchParams.has('range')).toBe(false)
+    })
+
+    // `headers=2` would merge rows 1 and 2 into labels like "id 1".
+    it('should start the range at a custom header row instead of sending headers=N', async () => {
+      const url = await requestedGvizUrl(2)
+      expect(url.searchParams.get('headers')).toBe('1')
+      expect(url.searchParams.get('range')).toBe('A2:ZZZ')
+    })
+  })
+
+  describe('sheet names in the public page', () => {
+    const publicSheetNames = (html: string): string[] => {
+      const base = new HolySheetsPublicBase({ spreadsheetId: 'test-id' })
+      return [...(base as any).extractSheetNamesFromHtmlView(html)]
+    }
+    const scriptWithName = (literal: string) =>
+      `<script>items.push({name: "${literal}", pageUrl: "x"})</script>`
+
+    it('should decode \\xHH escapes, which the page uses for characters like "="', () => {
+      expect(publicSheetNames(scriptWithName('a\\x3db'))).toContain('a=b')
+      expect(publicSheetNames(scriptWithName('Tom\\x27s'))).toContain("Tom's")
+    })
+
+    it('should decode \\uHHHH escapes', () => {
+      expect(publicSheetNames(scriptWithName('caf\\u00e9'))).toContain('café')
+    })
+
+    it('should keep an escaped backslash followed by a letter as two characters', () => {
+      // The sheet is literally named: logs\new (backslash, then "new").
+      expect(publicSheetNames(scriptWithName('logs\\\\new'))).toContain(
+        'logs\\new'
+      )
+    })
+
+    it('should decode an HTML entity only once in tab links', () => {
+      // The sheet is literally named "&lt;" (four characters).
+      const html = '<a href="/x?gid=0">&amp;lt;</a>'
+      expect(publicSheetNames(html)).toEqual(['&lt;'])
+    })
+
+    it('should decode numeric character references in tab links', () => {
+      const html = '<a href="/x?gid=0">Tom&#39;s &#x26; Co</a>'
+      expect(publicSheetNames(html)).toEqual(["Tom's & Co"])
+    })
   })
 })

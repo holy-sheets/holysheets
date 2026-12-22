@@ -166,6 +166,12 @@ const table = reader.base<MyType>('Sheet1', { headerRow: 2 })
 
 Public mode supports the same `where` filters as authenticated mode. See the [Where Filters reference](/en/concepts/where-filters) for the full list of available operators (`equals`, `not`, `contains`, `startsWith`, `endsWith`, `gt`, `lt`, `in`, `notIn`, `search`, etc.).
 
+Because the filters run on Google's side, a few rules apply only here:
+
+- `lt`, `lte`, `gt` and `gte` need a numeric value. Anything else throws an `InvalidWhereValueError` before a request is made.
+- A value cannot contain both a single quote and a double quote. The query language has no escape character, so such a value throws an `InvalidWhereValueError`.
+- Filter values are never copied into the query as-is, so it is safe to pass user input to `where`.
+
 ---
 
 ## Comparison with Authenticated Mode

@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   VisualizationQueryService,
-  PublicVisualizationQueryService
+  PublicVisualizationQueryService,
+  buildGvizUrl,
+  parseVisualizationResponse
 } from '@/services/visualization/VisualizationQueryService'
 
 describe('VisualizationQueryService', () => {
@@ -303,5 +305,40 @@ describe('PublicVisualizationQueryService', () => {
     const result = await service.query('Sheet1', 'SELECT *')
 
     expect(result).toEqual([['John', null]])
+  })
+})
+
+describe('buildGvizUrl', () => {
+  const params = (headerRow?: number) =>
+    new URL(
+      buildGvizUrl('sheet-id', 'My Sheet', "SELECT * WHERE A = 'x'", headerRow)
+    ).searchParams
+
+  it('should URL-encode the query and the sheet name', () => {
+    const url = buildGvizUrl('sheet id/..', 'A&B', "SELECT * WHERE A = 'x&y=z'")
+    expect(url).toContain('/spreadsheets/d/sheet%20id%2F../gviz/tq?')
+    expect(new URL(url).searchParams.get('tq')).toBe(
+      "SELECT * WHERE A = 'x&y=z'"
+    )
+    expect(new URL(url).searchParams.get('sheet')).toBe('A&B')
+  })
+
+  it('should declare a single header row and no range by default', () => {
+    expect(params().get('headers')).toBe('1')
+    expect(params().has('range')).toBe(false)
+    expect(params(1).has('range')).toBe(false)
+  })
+
+  it('should start the range at a custom header row', () => {
+    expect(params(4).get('headers')).toBe('1')
+    expect(params(4).get('range')).toBe('A4:ZZZ')
+  })
+})
+
+describe('parseVisualizationResponse', () => {
+  it('should explain a non-JSON body instead of leaking a syntax error', () => {
+    expect(() =>
+      parseVisualizationResponse('<!doctype html><title>Sign in</title>')
+    ).toThrow(/not JSON.*shared with "Anyone with the link"/)
   })
 })

@@ -51,29 +51,67 @@ export class HolySheetsPublicBase<
     return `https://docs.google.com/spreadsheets/d/${encodeURIComponent(this.spreadsheetId)}/htmlview`
   }
 
+  /**
+   * Decodes the escape sequences of a JavaScript string literal.
+   *
+   * It has to be a single pass: decoding one kind of escape after another
+   * reads the tail of an escaped backslash as the start of a new escape
+   * (`\\n` is a backslash followed by "n", not a line break). The page also
+   * uses `\xHH`, e.g. `\x3d` for "=".
+   */
   private decodeEscapedString(value: string): string {
+    const simpleEscapes: Record<string, string> = {
+      n: '\n',
+      r: '\r',
+      t: '\t',
+      b: '\b',
+      f: '\f',
+      v: '\v'
+    }
     return value
-      .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) =>
-        String.fromCharCode(Number.parseInt(hex, 16))
+      .replace(
+        /\\(u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[\s\S])/g,
+        (_, sequence: string) => {
+          if (sequence.length > 1) {
+            return String.fromCharCode(Number.parseInt(sequence.slice(1), 16))
+          }
+          return simpleEscapes[sequence] ?? sequence
+        }
       )
-      .replace(/\\n/g, '\n')
-      .replace(/\\r/g, '\r')
-      .replace(/\\t/g, '\t')
-      .replace(/\\b/g, '\b')
-      .replace(/\\f/g, '\f')
-      .replace(/\\"/g, '"')
-      .replace(/\\'/g, "'")
-      .replace(/\\\\/g, '\\')
       .trim()
   }
 
+  /**
+   * Decodes HTML character references, also in a single pass so that the
+   * output of one replacement is never decoded again (`&amp;lt;` is the text
+   * "&lt;", not "<").
+   */
   private decodeHtmlEntities(value: string): string {
+    const namedEntities: Record<string, string> = {
+      amp: '&',
+      lt: '<',
+      gt: '>',
+      quot: '"',
+      apos: "'",
+      nbsp: '\u00a0'
+    }
     return value
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
+      .replace(
+        /&(#[xX][0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g,
+        (match, entity: string) => {
+          if (entity.startsWith('#')) {
+            const isHex = entity[1] === 'x' || entity[1] === 'X'
+            const codePoint = Number.parseInt(
+              entity.slice(isHex ? 2 : 1),
+              isHex ? 16 : 10
+            )
+            return codePoint > 0 && codePoint <= 0x10ffff
+              ? String.fromCodePoint(codePoint)
+              : match
+          }
+          return namedEntities[entity] ?? match
+        }
+      )
       .trim()
   }
 
@@ -111,10 +149,9 @@ export class HolySheetsPublicBase<
     return null
   }
 
-  private addSheetName(target: Set<string>, raw: string): void {
-    const decoded = this.decodeHtmlEntities(this.decodeEscapedString(raw))
-    if (decoded.length > 0) {
-      target.add(decoded)
+  private addSheetName(target: Set<string>, name: string): void {
+    if (name.length > 0) {
+      target.add(name)
     }
   }
 
@@ -137,7 +174,11 @@ export class HolySheetsPublicBase<
       if (!parsed) {
         continue
       }
-      this.addSheetName(names, parsed.value)
+      // The name is a JavaScript string literal. Its HTML-decoded form is
+      // accepted as well, in case the page ever escapes it both ways.
+      const name = this.decodeEscapedString(parsed.value)
+      this.addSheetName(names, name)
+      this.addSheetName(names, this.decodeHtmlEntities(name))
     }
     return names
   }
@@ -148,8 +189,11 @@ export class HolySheetsPublicBase<
       /<a\b[^>]*href="[^"]*gid=-?\d+[^"]*"[^>]*>([\s\S]*?)<\/a>/gi
     let tabMatch: RegExpExecArray | null = null
     while ((tabMatch = tabAnchorRegex.exec(html)) !== null) {
-      const text = tabMatch[1].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()
-      this.addSheetName(names, text)
+      const text = tabMatch[1]
+        .replace(/<[^>]*>/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+      this.addSheetName(names, this.decodeHtmlEntities(text))
     }
     return names
   }
@@ -228,7 +272,9 @@ export class HolySheetsPublicBase<
 
     const headers: HeaderColumn[] = parsed.table.cols.map((col, index) => ({
       header: col.label,
-      column: index
+      column: index,
+      // Filters run server-side and literals must match the column type.
+      type: col.type
     }))
 
     this.cachedHeaders.set(cacheKey, headers)

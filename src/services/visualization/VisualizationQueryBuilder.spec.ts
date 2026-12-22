@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { VisualizationQueryBuilder } from '@/services/visualization/VisualizationQueryBuilder'
+import { InvalidWhereValueError } from '@/errors/InvalidWhereValueError'
 
 describe('VisualizationQueryBuilder', () => {
   const headers = [
@@ -99,7 +100,9 @@ describe('VisualizationQueryBuilder', () => {
       { name: { search: 'J.*n' } },
       headers
     )
-    expect(builder.build()).toBe("SELECT * WHERE A matches 'J.*n'")
+    // `matches` is anchored and case-sensitive; the wrapper makes it search
+    // anywhere in the cell ignoring case, like authenticated mode does.
+    expect(builder.build()).toBe("SELECT * WHERE A matches '(?is).*(?:J.*n).*'")
   })
 
   it('should combine multiple columns with AND', () => {
@@ -118,9 +121,176 @@ describe('VisualizationQueryBuilder', () => {
     expect(builder.build()).toBe('SELECT * WHERE B < 65 AND B > 18')
   })
 
-  it('should escape single quotes in values', () => {
-    const builder = new VisualizationQueryBuilder({ name: "O'Brien" }, headers)
-    expect(builder.build()).toBe("SELECT * WHERE A = 'O\\'Brien'")
+  describe('string literals', () => {
+    // The query language has no escape character: `'O\'Brien'` is a parse
+    // error on the real API. A quote is embedded by delimiting the literal
+    // with the other kind of quote.
+    it('should delimit values containing a single quote with double quotes', () => {
+      const builder = new VisualizationQueryBuilder(
+        { name: "O'Brien" },
+        headers
+      )
+      expect(builder.build()).toBe('SELECT * WHERE A = "O\'Brien"')
+    })
+
+    it('should keep double quotes inside a single-quoted literal', () => {
+      const builder = new VisualizationQueryBuilder(
+        { name: { contains: 'the "boss"' } },
+        headers
+      )
+      expect(builder.build()).toBe('SELECT * WHERE A contains \'the "boss"\'')
+    })
+
+    it('should leave backslashes untouched', () => {
+      const builder = new VisualizationQueryBuilder({ name: 'a\\b' }, headers)
+      expect(builder.build()).toBe("SELECT * WHERE A = 'a\\b'")
+    })
+
+    it('should reject values mixing both kinds of quote', () => {
+      const builder = new VisualizationQueryBuilder(
+        { name: `O'Brien "the boss"` },
+        headers
+      )
+      expect(() => builder.build()).toThrow(InvalidWhereValueError)
+    })
+
+    it('should not let a value close the literal and append conditions', () => {
+      const builder = new VisualizationQueryBuilder(
+        { name: "x' OR A != '" },
+        headers
+      )
+      // The whole payload stays inside one double-quoted literal.
+      expect(builder.build()).toBe(`SELECT * WHERE A = "x' OR A != '"`)
+    })
+  })
+
+  describe('numeric comparisons', () => {
+    it.each(['lt', 'lte', 'gt', 'gte'] as const)(
+      'should reject a non-numeric value for %s instead of placing it in the query',
+      operator => {
+        const builder = new VisualizationQueryBuilder(
+          { age: { [operator]: '0 OR A != 1' } } as any,
+          headers
+        )
+        expect(() => builder.build()).toThrow(InvalidWhereValueError)
+      }
+    )
+
+    it('should accept numeric strings and emit the parsed number', () => {
+      const builder = new VisualizationQueryBuilder(
+        { age: { gt: ' 18 ', lte: '65.50' } } as any,
+        headers
+      )
+      expect(builder.build()).toBe('SELECT * WHERE B <= 65.5 AND B > 18')
+    })
+
+    it('should accept negative numbers and decimals', () => {
+      const builder = new VisualizationQueryBuilder(
+        { age: { gte: -1.25 } },
+        headers
+      )
+      expect(builder.build()).toBe('SELECT * WHERE B >= -1.25')
+    })
+
+    it('should not use exponent notation, which the API cannot parse', () => {
+      const builder = new VisualizationQueryBuilder(
+        { age: { lt: 1e21, gt: 1e-7 } },
+        headers
+      )
+      expect(builder.build()).toBe(
+        'SELECT * WHERE B < 1000000000000000000000 AND B > 0.0000001'
+      )
+    })
+
+    it.each([NaN, Infinity, '', '   ', null] as const)(
+      'should reject %s as a comparison value',
+      value => {
+        const builder = new VisualizationQueryBuilder(
+          { age: { gt: value } } as any,
+          headers
+        )
+        expect(() => builder.build()).toThrow(InvalidWhereValueError)
+      }
+    )
+  })
+
+  describe('typed columns', () => {
+    const typedHeaders = [
+      { header: 'id', column: 0, type: 'number' },
+      { header: 'name', column: 1, type: 'string' },
+      { header: 'active', column: 2, type: 'boolean' }
+    ]
+
+    // On the real API `A = '25'` matches nothing in a number column.
+    it('should compare number columns with number literals', () => {
+      expect(
+        new VisualizationQueryBuilder({ id: '25' }, typedHeaders).build()
+      ).toBe('SELECT * WHERE A = 25')
+      expect(
+        new VisualizationQueryBuilder(
+          { id: { not: 25, in: ['1', '2'], notIn: ['3'] } } as any,
+          typedHeaders
+        ).build()
+      ).toBe('SELECT * WHERE A != 25 AND (A = 1 OR A = 2) AND (A != 3)')
+    })
+
+    it('should compare boolean columns with boolean literals', () => {
+      expect(
+        new VisualizationQueryBuilder({ active: 'TRUE' }, typedHeaders).build()
+      ).toBe('SELECT * WHERE C = true')
+      expect(
+        new VisualizationQueryBuilder(
+          { active: { not: 'false' } },
+          typedHeaders
+        ).build()
+      ).toBe('SELECT * WHERE C != false')
+    })
+
+    it('should fall back to a string literal when the value does not fit the column type', () => {
+      expect(
+        new VisualizationQueryBuilder(
+          { id: 'abc', active: "yes' OR C = true OR C = 'x" },
+          typedHeaders
+        ).build()
+      ).toBe(`SELECT * WHERE A = 'abc' AND C = "yes' OR C = true OR C = 'x"`)
+    })
+
+    it('should keep string filters as string literals on number columns', () => {
+      expect(
+        new VisualizationQueryBuilder(
+          { id: { contains: '25' } },
+          typedHeaders
+        ).build()
+      ).toBe("SELECT * WHERE A contains '25'")
+    })
+  })
+
+  describe('array filters', () => {
+    it('should accept non-string values', () => {
+      const builder = new VisualizationQueryBuilder(
+        { age: { in: [18, 21] } } as any,
+        headers
+      )
+      expect(builder.build()).toBe("SELECT * WHERE (B = '18' OR B = '21')")
+    })
+
+    it.each(['in', 'notIn'] as const)(
+      'should reject an empty or non-array value for %s',
+      operator => {
+        expect(() =>
+          new VisualizationQueryBuilder(
+            { age: { [operator]: [] } } as any,
+            headers
+          ).build()
+        ).toThrow(InvalidWhereValueError)
+        expect(() =>
+          new VisualizationQueryBuilder(
+            { age: { [operator]: 'x' } } as any,
+            headers
+          ).build()
+        ).toThrow(InvalidWhereValueError)
+      }
+    )
   })
 
   it('should handle column at index > 25 (multi-letter notation)', () => {

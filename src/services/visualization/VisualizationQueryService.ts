@@ -27,7 +27,15 @@ export function parseVisualizationResponse(
     }
   }
 
-  return JSON.parse(jsonString)
+  try {
+    return JSON.parse(jsonString) as VisualizationResponse
+  } catch {
+    // A spreadsheet that is not shared publicly answers with an HTML sign-in
+    // page instead of JSON.
+    throw new Error(
+      'Unexpected response from the Visualization API (not JSON). Check that the spreadsheet is shared with "Anyone with the link".'
+    )
+  }
 }
 
 export function rowToStringArray(
@@ -52,19 +60,30 @@ export function rowToStringArray(
   return result
 }
 
+/**
+ * @param headerRow - 1-based row that holds the column headers.
+ */
 export function buildGvizUrl(
   spreadsheetId: string,
   sheetName: string,
   gvizQuery: string,
-  headerCount: number = 1
+  headerRow: number = 1
 ): string {
   const url = `${GVIZ_BASE_URL}/${encodeURIComponent(spreadsheetId)}/gviz/tq`
   const params = new URLSearchParams({
     tq: gvizQuery,
     sheet: sheetName,
-    headers: String(headerCount),
+    headers: '1',
     tqx: 'out:json'
   })
+  if (headerRow > 1) {
+    // `headers=N` does not mean "the header is on row N": it declares the
+    // first N rows as headers and joins them into a single label
+    // ("id 1", "name bulbasaur"). Starting the range at the header row
+    // makes that row the one and only header. ZZZ is the last column a
+    // sheet can have.
+    params.set('range', `A${headerRow}:ZZZ`)
+  }
   return `${url}?${params.toString()}`
 }
 
@@ -91,16 +110,20 @@ export class VisualizationQueryService {
   public async query(
     sheetName: string,
     gvizQuery: string,
-    headerCount: number = 1
+    headerRow: number = 1
   ): Promise<(string | null)[][]> {
     const fullUrl = buildGvizUrl(
       this.spreadsheetId,
       sheetName,
       gvizQuery,
-      headerCount
+      headerRow
     )
 
-    const response = await (this.auth as any).request({ url: fullUrl })
+    const response = await (
+      this.auth as unknown as {
+        request: (options: { url: string }) => Promise<{ data: unknown }>
+      }
+    ).request({ url: fullUrl })
     const body =
       typeof response.data === 'string'
         ? response.data
@@ -121,13 +144,13 @@ export class PublicVisualizationQueryService {
   public async query(
     sheetName: string,
     gvizQuery: string,
-    headerCount: number = 1
+    headerRow: number = 1
   ): Promise<(string | null)[][]> {
     const fullUrl = buildGvizUrl(
       this.spreadsheetId,
       sheetName,
       gvizQuery,
-      headerCount
+      headerRow
     )
 
     const response = await fetch(fullUrl)
