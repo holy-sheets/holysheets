@@ -9,6 +9,7 @@ code does.
 - [Install](#install)
 - [Public sheets: read-only, no credentials](#public-sheets-read-only-no-credentials)
 - [Private sheets and writes](#private-sheets-and-writes)
+- [Create a sheet with its columns](#create-a-sheet-with-its-columns)
 - [Methods](#methods)
 - [where, select and omit](#where-select-and-omit)
 - [Typed values with a schema](#typed-values-with-a-schema)
@@ -53,9 +54,10 @@ find methods exist on a public reader. There is no sorting or limit in either
 mode: sort and slice the returned array in code.
 
 `.base(tab, { headerRow: 2 })` reads the column names from another row.
-`await table.getHeaders()` lists the columns as
-`{ header, column, type }`, where `type` is what Google reports for the column
-(`string`, `number`, `boolean`, `date`).
+`await table.getHeaders()` lists the columns as `{ header, column }`, where
+`column` is the 0-based position. A public reader adds `type`, which is what
+Google reports for the column (`string`, `number`, `boolean`, `date`); an
+authenticated table does not.
 
 ## Private sheets and writes
 
@@ -106,6 +108,68 @@ await tasks.deleteUniqueOrThrow({ where: { id: '42' } })
 
 An `OAuth2Client` works in place of the JWT client when the code acts on behalf
 of a signed-in user.
+
+## Create a sheet with its columns
+
+`insert` and the find methods need a tab whose first row holds the column
+names. `createSheet` adds a tab and writes that row in one request. It needs
+holysheets 2.6.0 or later; on an older version `db.createSheet` is not a
+function, so upgrade the package.
+
+```js
+const db = new HolySheets({ spreadsheetId, auth })
+
+const created = await db.createSheet('Tasks', {
+  headers: ['id', 'title', 'status']
+})
+// { sheetId: 1837462951, title: 'Tasks', index: 1, rowCount: 1000,
+//   columnCount: 26, headers: ['id', 'title', 'status'] }
+
+const tasks = db.base('Tasks')
+await tasks.insert({
+  data: [{ id: '1', title: 'Write the docs', status: 'todo' }]
+})
+```
+
+- `createSheet` does not move the instance to the new tab: call `.base(name)`
+  afterwards.
+- A tab with that name, in any letter case, rejects with
+  `01SHEET_ALREADY_EXISTS` and nothing is changed.
+- Empty or repeated headers reject before anything is sent
+  (`02INVALID_HEADER`, `02DUPLICATE_HEADER`). Headers are stored as text.
+- Other options: `index` (0-based position among the tabs), `rowCount` and
+  `columnCount` (grid size; the columns grow to fit the headers).
+- Without `headers` the tab is created empty, and `insert` on it fails with
+  `02NO_HEADERS_FOUND`.
+
+A setup script is usually run more than once, so make it safe to repeat: treat
+an existing tab as done, and insert seed rows only when they are missing. A
+tab that has its header row and no records reads as an empty array.
+
+```ts
+try {
+  await db.createSheet('Tasks', { headers: ['id', 'title', 'status'] })
+} catch (error) {
+  if (codeOf(error) !== '01SHEET_ALREADY_EXISTS') throw error
+}
+
+const tasks = db.base<Task>('Tasks')
+if ((await tasks.findMany()).length === 0) {
+  await tasks.insert({ data: seedTasks })
+}
+```
+
+`codeOf` is the small helper shown under [Errors](#errors).
+
+What the library cannot do, so ask the user instead of trying:
+
+- **Create or share the spreadsheet file.** When there is no spreadsheet yet,
+  ask the user to create one (sheets.new) and share it with the service
+  account's `client_email` as Editor, then continue from `createSheet`.
+- **Write a header row into a tab that already exists**, such as the empty
+  first tab of a new spreadsheet. Create a new tab with `createSheet` and leave
+  that one alone, or ask the user to type the column names into its first row.
+- **Rename or delete a tab.**
 
 ## Methods
 
@@ -310,21 +374,34 @@ not all.
 | `03RECORD_NOT_FOUND`                  | `RecordNotFoundError`                | An `OrThrow` method matched nothing.                                                              |
 | `03MULTIPLE_RECORDS_FOUND_FOR_UNIQUE` | `MultipleRecordsFoundForUniqueError` | A `Unique` method matched several rows.                                                           |
 | `01SHEET_NOT_FOUND`                   | `SheetNotFoundError`                 | The tab name does not exist.                                                                      |
+| `01SHEET_ALREADY_EXISTS`              | `SheetAlreadyExistsError`            | `createSheet` was given the name of an existing tab.                                              |
 | `02INVALID_WHERE`                     | `InvalidWhereValueError`             | Public mode: a non-numeric value for `lt`/`lte`/`gt`/`gte`, or a string holding both `'` and `"`. |
 | `02INVALID_WHERE_KEY`                 | `InvalidWhereError`                  | `where` names a column that is not in the header.                                                 |
 | `02SCHEMA_TYPE_MISMATCH`              | `SchemaTypeMismatchError`            | A value does not fit the schema type, such as an empty cell in a non-nullable number column.      |
 
-```js
+```ts
+// In TypeScript a caught error is `unknown`, so read the code through a guard.
+function codeOf(error: unknown): string | undefined {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    return String(error.code)
+  }
+  return undefined
+}
+
 try {
   await tasks.updateUniqueOrThrow({ where: { id }, data: { status: 'done' } })
 } catch (error) {
-  if (error.code === '03RECORD_NOT_FOUND') {
+  if (codeOf(error) === '03RECORD_NOT_FOUND') {
     // no task with that id
   } else {
     throw error
   }
 }
 ```
+
+When logging an error from an authenticated call, print `error.message` and
+`error.code` only. Errors that come from Google carry the request with its
+`Authorization` header.
 
 ## Behaviours to know
 
@@ -347,6 +424,11 @@ try {
   error, and with a row type it does not compile. Through 2.5.2 a public reader
   ignored it and returned every row. An unknown column in `select` still yields
   records without that key.
+- **`insert` and `update` store every value as text**, numbers included. A
+  schema with `DataTypes.NUMBER` accepts a number in `data` and returns a number
+  when the row is read back, but the cell itself holds `'5'`: a formula such as
+  `SUM` written in the sheet sees text, and sorting in the Sheets UI is
+  alphabetical.
 - **`Unique` and `OrThrow` checks run before a write** (from 2.5.2). When they
   reject, the sheet has not been touched. Earlier versions wrote first.
 - **Writes are immediate and separate.** There are no transactions, no undo,

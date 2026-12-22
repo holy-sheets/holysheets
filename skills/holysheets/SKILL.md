@@ -1,6 +1,6 @@
 ---
 name: holysheets
-description: Read and edit Google Sheets as database tables with the holysheets npm package. Its CLI queries any publicly shared Google Sheet with filters and no credentials (`npx holysheets read ...`); its TypeScript/JavaScript library adds Prisma-style find, insert, update and delete. Use this skill whenever the user gives a Google Sheets link or spreadsheet ID and wants rows looked up, filtered, counted, summarized or exported to JSON or CSV; whenever code imports or mentions `holysheets`; and whenever someone wants a Google Sheet to act as a small database, CMS or data source for a Node app, even if they never name the package.
+description: Read and edit Google Sheets as database tables with the holysheets npm package. Its CLI queries any publicly shared Google Sheet with filters and no credentials (`npx holysheets read ...`); its TypeScript/JavaScript library adds Prisma-style find, insert, update and delete, and can create a tab with its columns. Use this skill whenever the user gives a Google Sheets link or spreadsheet ID and wants rows looked up, filtered, counted, summarized or exported to JSON or CSV; whenever code imports or mentions `holysheets`; and whenever someone wants a Google Sheet to act as a small database, CMS or data source for a Node app, even if they never name the package.
 ---
 
 # HolySheets
@@ -15,6 +15,7 @@ columns and every row below it is a record.
 | Look at or pull data from a sheet shared as "Anyone with the link" | The CLI. Nothing to set up.           |
 | Read a public sheet from application code                          | `HolySheets.public()`                 |
 | Insert, update, delete or clear rows, or read a private sheet      | The library with a Google auth client |
+| Create a new tab with its columns                                  | The library with a Google auth client |
 
 The CLI is read-only and only reaches public sheets. When the task needs writes
 or a private sheet, skip to [Write code with the library](#write-code-with-the-library).
@@ -208,6 +209,12 @@ const dragons = await pokemon.findMany({
   This needs a version after 2.5.2. If `findMany` is reported as missing
   (TS2339), the project has an older version: upgrade it instead of casting.
 - **Values are strings** unless you call `.defineSchema([...])`.
+- **A table must exist before rows go in.** `insert` fails on a tab that has
+  no header row. To start a new table, call
+  `createSheet('Users', { headers: ['id', 'name'] })` (2.6.0 or later)
+  and then `.base('Users')`. The spreadsheet file itself must already exist
+  and be shared with the credentials as Editor: the library cannot create or
+  share it, so ask the user to do that first.
 - **Writes need authentication** and are immediate: there is no transaction and
   no undo. Prefer the `Unique` variants (`updateUniqueOrThrow`,
   `deleteUniqueOrThrow`) when the intent is to change one row. They refuse to
