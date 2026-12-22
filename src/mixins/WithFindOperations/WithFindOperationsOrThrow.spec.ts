@@ -22,9 +22,11 @@ const dummyHeaders = [{ header: 'A', column: 0 }]
 vi.mock('@/operations/find/FindOperation', () => {
   const mockExecute = vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }])
   return {
-    FindOperation: vi.fn().mockImplementation(() => ({
-      executeOperation: mockExecute
-    }))
+    FindOperation: vi.fn().mockImplementation(function () {
+      return {
+        executeOperation: mockExecute
+      }
+    })
   }
 })
 
@@ -49,9 +51,11 @@ describe('WithFindOperations OrThrow', () => {
   })
 
   it('findManyOrThrow should throw RecordNotFoundError if no record is found', async () => {
-    ;(FindOperation as vi.Mock).mockImplementationOnce(() => ({
-      executeOperation: vi.fn().mockResolvedValue([])
-    }))
+    ;(FindOperation as vi.Mock).mockImplementationOnce(function () {
+      return {
+        executeOperation: vi.fn().mockResolvedValue([])
+      }
+    })
     await expect(
       instance.findManyOrThrow(dummyOptions, dummyConfigs)
     ).rejects.toBeInstanceOf(RecordNotFoundError)
@@ -63,9 +67,11 @@ describe('WithFindOperations OrThrow', () => {
   })
 
   it('findFirstOrThrow should throw RecordNotFoundError if no record is found', async () => {
-    ;(FindOperation as vi.Mock).mockImplementationOnce(() => ({
-      executeOperation: vi.fn().mockResolvedValue([])
-    }))
+    ;(FindOperation as vi.Mock).mockImplementationOnce(function () {
+      return {
+        executeOperation: vi.fn().mockResolvedValue([])
+      }
+    })
     await expect(
       instance.findFirstOrThrow(dummyOptions, dummyConfigs)
     ).rejects.toBeInstanceOf(RecordNotFoundError)
@@ -78,26 +84,32 @@ describe('WithFindOperations OrThrow', () => {
   })
 
   it('findUniqueOrThrow should throw RecordNotFoundError if no record is found', async () => {
-    ;(FindOperation as vi.Mock).mockImplementationOnce(() => ({
-      executeOperation: vi.fn().mockResolvedValue([])
-    }))
+    ;(FindOperation as vi.Mock).mockImplementationOnce(function () {
+      return {
+        executeOperation: vi.fn().mockResolvedValue([])
+      }
+    })
     await expect(
       instance.findUniqueOrThrow(dummyOptions, dummyConfigs)
     ).rejects.toBeInstanceOf(RecordNotFoundError)
   })
 
   it('findLastOrThrow should return the last record if found', async () => {
-    ;(FindOperation as vi.Mock).mockImplementationOnce(() => ({
-      executeOperation: vi.fn().mockResolvedValue([{ id: 3 }])
-    }))
+    ;(FindOperation as vi.Mock).mockImplementationOnce(function () {
+      return {
+        executeOperation: vi.fn().mockResolvedValue([{ id: 3 }])
+      }
+    })
     const result = await instance.findLastOrThrow(dummyOptions, dummyConfigs)
     expect(result).toEqual({ id: 3 })
   })
 
   it('findLastOrThrow should throw RecordNotFoundError if no record is found', async () => {
-    ;(FindOperation as vi.Mock).mockImplementationOnce(() => ({
-      executeOperation: vi.fn().mockResolvedValue([])
-    }))
+    ;(FindOperation as vi.Mock).mockImplementationOnce(function () {
+      return {
+        executeOperation: vi.fn().mockResolvedValue([])
+      }
+    })
     await expect(
       instance.findLastOrThrow(dummyOptions, dummyConfigs)
     ).rejects.toBeInstanceOf(RecordNotFoundError)

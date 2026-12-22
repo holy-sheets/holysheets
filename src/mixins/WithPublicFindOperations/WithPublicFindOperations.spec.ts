@@ -6,9 +6,11 @@ import { MultipleRecordsFoundForUniqueError } from '@/errors/MultipleRecordsFoun
 
 vi.mock('@/services/visualization/VisualizationQueryService', () => {
   return {
-    PublicVisualizationQueryService: vi.fn().mockImplementation(() => ({
-      query: vi.fn()
-    }))
+    PublicVisualizationQueryService: vi.fn().mockImplementation(function () {
+      return {
+        query: vi.fn()
+      }
+    })
   }
 })
 
@@ -43,12 +45,11 @@ function createInstance() {
 
 function mockQueryResult(rows: (string | null)[][]) {
   const mockQuery = vi.fn().mockResolvedValue(rows)
-  MockPublicVisualizationQueryService.mockImplementation(
-    () =>
-      ({
-        query: mockQuery
-      }) as any
-  )
+  MockPublicVisualizationQueryService.mockImplementation(function () {
+    return {
+      query: mockQuery
+    } as any
+  })
   return mockQuery
 }
 

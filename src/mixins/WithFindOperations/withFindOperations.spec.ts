@@ -22,9 +22,11 @@ const dummyHeaders = [{ header: 'A', column: 0 }]
 vi.mock('@/operations/find/FindOperation', () => {
   const mockExecute = vi.fn().mockResolvedValue([{ id: 1 }, { id: 2 }])
   return {
-    FindOperation: vi.fn().mockImplementation(() => ({
-      executeOperation: mockExecute
-    }))
+    FindOperation: vi.fn().mockImplementation(function () {
+      return {
+        executeOperation: mockExecute
+      }
+    })
   }
 })
 
@@ -57,9 +59,13 @@ describe('WithFindOperations', () => {
 
   it('findUnique should return a unique record if there is only one', async () => {
     // Change the mock to return only one record
-    ;(FindOperation as ReturnType<typeof vi.fn>).mockImplementationOnce(() => ({
-      executeOperation: vi.fn().mockResolvedValue([{ id: 1 }])
-    }))
+    ;(FindOperation as ReturnType<typeof vi.fn>).mockImplementationOnce(
+      function () {
+        return {
+          executeOperation: vi.fn().mockResolvedValue([{ id: 1 }])
+        }
+      }
+    )
     const result = await instance.findUnique(dummyOptions, dummyConfigs)
     expect(result).toEqual({ id: 1 })
   })
@@ -71,9 +77,13 @@ describe('WithFindOperations', () => {
   })
 
   it('findLast should return the last record', async () => {
-    ;(FindOperation as ReturnType<typeof vi.fn>).mockImplementationOnce(() => ({
-      executeOperation: vi.fn().mockResolvedValue([{ id: 3 }])
-    }))
+    ;(FindOperation as ReturnType<typeof vi.fn>).mockImplementationOnce(
+      function () {
+        return {
+          executeOperation: vi.fn().mockResolvedValue([{ id: 3 }])
+        }
+      }
+    )
     const result = await instance.findLast(dummyOptions, dummyConfigs)
     expect(result).toEqual({ id: 3 })
   })
