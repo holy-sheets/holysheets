@@ -172,6 +172,8 @@ Because the filters run on Google's side, a few rules apply only here:
 - A value cannot contain both a single quote and a double quote. The query language has no escape character, so such a value throws an `InvalidWhereValueError`.
 - Filter values are never copied into the query as-is, so it is safe to pass user input to `where`.
 
+As in authenticated mode, a `where` key that is not a column of the sheet throws an `InvalidWhereKeyError` (`error.code === '02INVALID_WHERE_KEY'`). Column names are matched exactly, including case.
+
 ---
 
 ## Comparison with Authenticated Mode

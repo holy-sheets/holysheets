@@ -1,6 +1,7 @@
 import { WhereClause, WhereCondition } from '@/services/where/types/where.types'
 import { HeaderColumn } from '@/services/header/HeaderService.types'
 import { InvalidWhereValueError } from '@/errors/InvalidWhereValueError'
+import { InvalidWhereKeyError } from '@/errors/InvalidWhereKey'
 
 function indexToColumnLetter(index: number): string {
   let column = ''
@@ -192,7 +193,9 @@ export class VisualizationQueryBuilder<RecordType> {
     const conditions = keys.map(key => {
       const header = this.headers.find(h => h.header === String(key))
       if (!header) {
-        return ''
+        // Dropping the condition would return every row, as if the caller
+        // had not filtered at all.
+        throw new InvalidWhereKeyError(String(key))
       }
       const columnLetter = indexToColumnLetter(header.column)
       const filter = this.where[key] as WhereCondition | string

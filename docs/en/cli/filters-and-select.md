@@ -18,6 +18,8 @@ holysheets read find-many \
 
 Multiple filter blocks are combined with **AND** logic.
 
+A `--where-field` that is not a column of the sheet stops the command with an error (exit code 1) instead of being ignored. Column names are matched exactly, including case; `holysheets read describe` lists them.
+
 ---
 
 ## Flag Grouping Rules

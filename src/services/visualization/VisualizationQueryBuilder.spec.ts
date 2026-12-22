@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { VisualizationQueryBuilder } from '@/services/visualization/VisualizationQueryBuilder'
 import { InvalidWhereValueError } from '@/errors/InvalidWhereValueError'
+import { InvalidWhereKeyError } from '@/errors/InvalidWhereKey'
 
 describe('VisualizationQueryBuilder', () => {
   const headers = [
@@ -309,11 +310,28 @@ describe('VisualizationQueryBuilder', () => {
     expect(builder.build()).toBe("SELECT * WHERE AA = 'test'")
   })
 
-  it('should skip unknown headers in where clause', () => {
+  it('should reject a where column that is not in the sheet', () => {
     const builder = new VisualizationQueryBuilder(
       { unknown: 'value' } as any,
       headers
     )
-    expect(builder.build()).toBe('SELECT *')
+    expect(() => builder.build()).toThrow(InvalidWhereKeyError)
+    expect(() => builder.build()).toThrow('The where key "unknown" is invalid.')
+  })
+
+  it('should reject an unknown column even when other columns are valid', () => {
+    const builder = new VisualizationQueryBuilder(
+      { name: 'Alice', nmae: 'Bob' } as any,
+      headers
+    )
+    expect(() => builder.build()).toThrow(InvalidWhereKeyError)
+  })
+
+  it('should match column names by exact case', () => {
+    const builder = new VisualizationQueryBuilder(
+      { Name: 'Alice' } as any,
+      headers
+    )
+    expect(() => builder.build()).toThrow(InvalidWhereKeyError)
   })
 })
