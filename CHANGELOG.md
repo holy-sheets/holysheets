@@ -1,3 +1,11 @@
+## [2.5.3](https://github.com/holy-sheets/holysheets/compare/v2.5.2...v2.5.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **public-read:** reject where columns that are not in the sheet ([8184d5f](https://github.com/holy-sheets/holysheets/commit/8184d5ffe08e7b135400a90dcc157544b408ab5d))
+* **types:** declare the operation methods on tables ([953ccf8](https://github.com/holy-sheets/holysheets/commit/953ccf86f35f42ad12004f90576417d2a6324219))
+
 ## [2.5.2](https://github.com/holy-sheets/holysheets/compare/v2.5.1...v2.5.2) (2026-12-22)
 
 
