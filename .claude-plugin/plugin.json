@@ -1,0 +1,11 @@
+{
+  "name": "holysheets",
+  "description": "Teaches AI agents to query public Google Sheets with the holysheets CLI and to write code with the holysheets library",
+  "version": "1.0.0",
+  "author": {
+    "name": "Teles"
+  },
+  "homepage": "https://github.com/holy-sheets/holysheets",
+  "repository": "https://github.com/holy-sheets/holysheets",
+  "license": "MIT"
+}

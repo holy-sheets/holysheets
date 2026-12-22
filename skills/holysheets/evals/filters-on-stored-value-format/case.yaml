@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: filters-on-stored-value-format
+expected_outcome: |
+  answer.md says there are 9 such pokemon and lists exactly these, strongest
+  first: dragonite (134), flareon, rhydon, kingler and machamp (130), gyarados
+  and pinsir (125), hitmonlee and golem (120). The generation column stores
+  "Generation-i", so a filter on the number 1 finds nothing. The rows are found
+  with filters and a column selection, without downloading the whole tab.

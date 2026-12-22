@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: typescript-script-typechecks
+expected_outcome: |
+  fastest-legendaries.ts uses the holysheets package (not the CLI and not a raw
+  HTTP call), compiles under `tsc --noEmit` in strict mode, and prints regieleki
+  (200) first, then zamazenta and zacian (138 each, either order). Speeds are
+  compared as numbers. The query methods are typed without `any`, `@ts-ignore`
+  or `@ts-expect-error`.

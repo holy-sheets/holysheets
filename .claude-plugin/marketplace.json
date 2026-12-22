@@ -1,0 +1,14 @@
+{
+  "name": "holysheets",
+  "description": "Agent skill for the holysheets Google Sheets library and CLI",
+  "owner": {
+    "name": "holy-sheets"
+  },
+  "plugins": [
+    {
+      "name": "holysheets",
+      "source": "./",
+      "description": "Query public Google Sheets with the holysheets CLI and write code with the holysheets library"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: exports-filtered-rows-to-csv
+expected_outcome: |
+  dragon-moves.csv has a header line and 12 data rows, with exactly three
+  columns (move name, power, accuracy). The rows are outrage, dragon-rush,
+  draco-meteor, roar-of-time, spacial-rend, core-enforcer, clanging-scales,
+  clangorous-soulblaze, dynamax-cannon, eternabeam, dragon-energy and
+  glaive-rush. clangorous-soulblaze has an empty accuracy.
