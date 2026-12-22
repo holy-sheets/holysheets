@@ -60,7 +60,7 @@ export async function runReadCommand(
     spreadsheetId: command.spreadsheetId
   })
 
-  const table = reader.base<CliRecord>(command.sheet, {
+  const table = reader.base(command.sheet, {
     headerRow: command.headerRow,
     skipSheetValidation: command.skipSheetValidation
   }) as unknown as PublicReadTable

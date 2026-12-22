@@ -34,6 +34,8 @@ const SUPPORTED_WHERE_OPS = new Set([
 const NUMERIC_WHERE_OPS = new Set(['lt', 'lte', 'gt', 'gte'])
 const ARRAY_WHERE_OPS = new Set(['in', 'notIn'])
 
+type CliSchemaItem = RecordSchema<CliRecord>[number]
+
 type NormalizationInput = {
   operation: ReadOperation
   flags: ParsedReadFlags
@@ -78,7 +80,11 @@ function parseSchemaType(schemaType: string): DataTypes {
   return schemaType as DataTypes
 }
 
-function parseSchemaItem(item: unknown, source: string, index: number) {
+function parseSchemaItem(
+  item: unknown,
+  source: string,
+  index: number
+): CliSchemaItem {
   if (typeof item !== 'object' || item === null || Array.isArray(item)) {
     throw new CliError(`Invalid schema item at index ${index} from ${source}.`)
   }
@@ -102,7 +108,7 @@ function parseSchemaItem(item: unknown, source: string, index: number) {
   }
 
   const parsedType = parseSchemaType(type)
-  const normalized: Record<string, unknown> = {
+  const normalized: CliSchemaItem = {
     key,
     type: parsedType
   }
@@ -136,9 +142,7 @@ function parseSchemaArray(
     throw new CliError(`Schema from ${source} must be a JSON array.`)
   }
 
-  return rawSchema.map((item, index) =>
-    parseSchemaItem(item, source, index)
-  ) as RecordSchema<CliRecord>
+  return rawSchema.map((item, index) => parseSchemaItem(item, source, index))
 }
 
 function parseSchemaFromJson(json: string): RecordSchema<CliRecord> {
@@ -187,7 +191,7 @@ function parseSchemaFromBlocks(
       )
     }
 
-    const normalized: Record<string, unknown> = {
+    const normalized: CliSchemaItem = {
       key: block.field,
       type: parseSchemaType(block.type)
     }
@@ -199,7 +203,7 @@ function parseSchemaFromBlocks(
       normalized.nullable = true
     }
     return normalized
-  }) as RecordSchema<CliRecord>
+  })
 }
 
 function resolveSchema(

@@ -10,6 +10,9 @@ export default defineConfig({
   test: {
     globals: true, // Enables global variables like 'describe' and 'it'
     environment: 'node', // Sets the test environment, can be 'node' or 'jsdom'
+    // Only this package's specs: scratch projects under tmp/ bring their own
+    // test setup and fail when collected from here.
+    include: ['src/**/*.spec.ts'],
     // reporters: ['html'],
     coverage: {
       include: ['src/**/*.{ts,js}'],

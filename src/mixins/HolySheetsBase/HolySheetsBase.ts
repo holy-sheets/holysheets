@@ -10,9 +10,9 @@ interface HolySheetsBaseOptions {
   headerRow?: number
 }
 
-export class HolySheetsBase<RecordType extends object>
-  implements IHolySheets<RecordType>
-{
+export class HolySheetsBase<
+  RecordType extends object
+> implements IHolySheets<RecordType> {
   public sheets: SheetsAdapterService
   public sheet: string = ''
   public spreadsheetId: string = ''

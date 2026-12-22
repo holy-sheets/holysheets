@@ -1,6 +1,6 @@
 import type { sheets_v4 } from 'googleapis'
 import { CellValue } from '@/types/cellValue'
-import { AuthClient } from '@/types/credentials'
+import { AuthClient } from '@/services/google-sheets/types/credentials.type'
 
 /**
  * Interface representing a service for interacting with Google Sheets.

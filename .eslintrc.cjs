@@ -14,7 +14,11 @@ module.exports = {
     '*.spec.ts',
     '*.d.ts',
     'dist/',
-    'node_modules/'
+    'node_modules/',
+    // Local scratch and examples: not part of tsconfig.json, so the typed
+    // parser cannot lint them.
+    'tmp/',
+    'examples/'
   ],
   parser: '@typescript-eslint/parser',
   parserOptions: {
