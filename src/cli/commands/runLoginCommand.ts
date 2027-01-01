@@ -69,6 +69,20 @@ export async function runLoginCommand(
   })
 
   const missing = scopes.filter(scope => !wasGranted(scope, result.scopes))
+  if (result.scopes.length > 0 && missing.length === scopes.length) {
+    // A sign-in that can do nothing that was asked of it is not kept, here
+    // or at Google.
+    const revoked = await revoke(result.refreshToken)
+    throw new Error(
+      [
+        `None of the access that was asked for was granted: ${missing.join(', ')}.`,
+        'The sign-in was not saved.',
+        revoked
+          ? 'The access that was just granted has been revoked.'
+          : 'The access that was just granted could not be revoked. You can remove it at https://myaccount.google.com/connections'
+      ].join(' ')
+    )
+  }
   if (result.scopes.length > 0 && missing.length > 0) {
     notify(`Not granted: ${missing.join(', ')}`)
   }

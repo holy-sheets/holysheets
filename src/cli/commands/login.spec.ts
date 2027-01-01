@@ -180,6 +180,54 @@ describe('holysheets login and logout', () => {
     expect(saved().scopes).toEqual([DRIVE_FILE])
   })
 
+  it('saves nothing when none of the scopes asked for was granted', async () => {
+    google.grantedScope = 'openid'
+
+    await expect(
+      runLoginCommand(
+        { scopes: ['drive.file', 'spreadsheets'], browser: true },
+        {
+          env,
+          login: options =>
+            loopbackLogin({ ...options, endpoints: google.endpoints }),
+          openBrowser: url => void browse(url),
+          revoke: token => revokeToken(token, { endpoints: google.endpoints }),
+          notify: line => lines.push(line)
+        }
+      )
+    ).rejects.toThrow(
+      `None of the access that was asked for was granted: ${DRIVE_FILE}, https://www.googleapis.com/auth/spreadsheets. The sign-in was not saved. The access that was just granted has been revoked.`
+    )
+
+    expect(() => saved()).toThrow(/ENOENT/)
+    expect(google.revokedTokens).toEqual(google.issuedRefreshTokens)
+    expect(google.revokedTokens).toHaveLength(1)
+  })
+
+  it('keeps the earlier sign-in when nothing asked for was granted', async () => {
+    await login()
+    const first = saved()
+    google.grantedScope = 'openid'
+
+    await expect(
+      runLoginCommand(
+        { scopes: [], browser: true },
+        {
+          env,
+          login: options =>
+            loopbackLogin({ ...options, endpoints: google.endpoints }),
+          openBrowser: url => void browse(url),
+          revoke: () => Promise.resolve(false),
+          notify: line => lines.push(line)
+        }
+      )
+    ).rejects.toThrow(
+      'The sign-in was not saved. The access that was just granted could not be revoked.'
+    )
+
+    expect(saved()).toEqual(first)
+  })
+
   it('saves nothing when the person refuses', async () => {
     google.consent = 'deny'
 
