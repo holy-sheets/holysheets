@@ -8,6 +8,9 @@ import { normalizeReadCommand } from '@/cli/normalize/normalizeReadCommand'
 import { runReadCommand } from '@/cli/commands/runReadCommand'
 import { serializeOutput } from '@/cli/output/serializeOutput'
 import { writeOutput } from '@/cli/output/writeOutput'
+import { parseLoginFlags } from '@/cli/parse/parseLoginFlags'
+import { runLoginCommand } from '@/cli/commands/runLoginCommand'
+import { runLogoutCommand } from '@/cli/commands/runLogoutCommand'
 
 vi.mock('@/cli/parse/parseReadFlags', () => ({
   parseReadFlags: vi.fn()
@@ -31,6 +34,18 @@ vi.mock('@/cli/output/serializeOutput', () => ({
 
 vi.mock('@/cli/output/writeOutput', () => ({
   writeOutput: vi.fn()
+}))
+
+vi.mock('@/cli/parse/parseLoginFlags', () => ({
+  parseLoginFlags: vi.fn()
+}))
+
+vi.mock('@/cli/commands/runLoginCommand', () => ({
+  runLoginCommand: vi.fn()
+}))
+
+vi.mock('@/cli/commands/runLogoutCommand', () => ({
+  runLogoutCommand: vi.fn()
 }))
 
 function flushActions() {
@@ -164,5 +179,171 @@ describe('runCli', () => {
 
     expect(stderrSpy).toHaveBeenCalledWith('Unexpected CLI error.\n')
     expect(process.exitCode).toBe(1)
+  })
+
+  describe('commands that do not exist', () => {
+    let logSpy: ReturnType<typeof vi.spyOn>
+
+    beforeEach(() => {
+      logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    })
+
+    afterEach(() => {
+      logSpy.mockRestore()
+    })
+
+    it('reports an unknown command with exit code 1', () => {
+      runCli(['logn'])
+
+      expect(stderrSpy).toHaveBeenCalledWith(
+        'Unknown command "logn". Run "holysheets --help" to see the commands.\n'
+      )
+      expect(process.exitCode).toBe(1)
+      expect(runLoginCommand).not.toHaveBeenCalled()
+    })
+
+    it('shows the help when no command is given', () => {
+      runCli([])
+
+      const printed = logSpy.mock.calls.map(call => String(call[0])).join('\n')
+      expect(printed).toContain('login')
+      expect(printed).toContain('read <operation>')
+      expect(stderrSpy).not.toHaveBeenCalled()
+      expect(process.exitCode).toBeUndefined()
+    })
+
+    it.each([['--help'], ['--version']])(
+      'answers %s without complaining',
+      flag => {
+        runCli([flag])
+
+        expect(logSpy).toHaveBeenCalled()
+        expect(stderrSpy).not.toHaveBeenCalled()
+        expect(process.exitCode).toBeUndefined()
+      }
+    )
+  })
+
+  describe('login and logout', () => {
+    const loginFlags = { scopes: [], browser: true }
+    let stdoutSpy: ReturnType<typeof vi.spyOn>
+
+    beforeEach(() => {
+      stdoutSpy = vi
+        .spyOn(process.stdout, 'write')
+        .mockImplementation(() => true)
+      vi.mocked(parseLoginFlags).mockReturnValue(loginFlags)
+      vi.mocked(runLoginCommand).mockResolvedValue('Signed in.')
+      vi.mocked(runLogoutCommand).mockResolvedValue('Signed out.')
+    })
+
+    it('runs login with its flags and prints the result', async () => {
+      runCli(['login', '--client-file', 'client.json', '--no-browser'])
+      await flushActions()
+
+      expect(parseLoginFlags).toHaveBeenCalledWith([
+        '--client-file',
+        'client.json',
+        '--no-browser'
+      ])
+      expect(runLoginCommand).toHaveBeenCalledWith(loginFlags)
+      expect(stdoutSpy).toHaveBeenCalledWith('Signed in.\n')
+      expect(process.exitCode).toBeUndefined()
+    })
+
+    it('accepts every login option', async () => {
+      runCli([
+        'login',
+        '--scope',
+        'drive.file',
+        '--scope=spreadsheets',
+        '--port',
+        '8085',
+        '--timeout',
+        '60'
+      ])
+      await flushActions()
+
+      expect(runLoginCommand).toHaveBeenCalledTimes(1)
+      expect(stderrSpy).not.toHaveBeenCalled()
+    })
+
+    it('reports a failed login on stderr with exit code 1', async () => {
+      vi.mocked(runLoginCommand).mockRejectedValue(
+        new Error('The sign-in was cancelled in the browser.')
+      )
+
+      runCli(['login'])
+      await flushActions()
+
+      expect(stderrSpy).toHaveBeenCalledWith(
+        'The sign-in was cancelled in the browser.\n'
+      )
+      expect(stdoutSpy).not.toHaveBeenCalled()
+      expect(process.exitCode).toBe(1)
+    })
+
+    it('reports invalid login flags', async () => {
+      vi.mocked(parseLoginFlags).mockImplementation(() => {
+        throw new CliError('Invalid value "0" for "--port".')
+      })
+
+      runCli(['login', '--port', '0'])
+      await flushActions()
+
+      expect(stderrSpy).toHaveBeenCalledWith(
+        'Invalid value "0" for "--port".\n'
+      )
+      expect(runLoginCommand).not.toHaveBeenCalled()
+      expect(process.exitCode).toBe(1)
+    })
+
+    it('reports an option without its value', async () => {
+      runCli(['login', '--port'])
+      await flushActions()
+
+      expect(stderrSpy).toHaveBeenCalledWith(
+        'option `--port <number>` value is missing\n'
+      )
+      expect(runLoginCommand).not.toHaveBeenCalled()
+      expect(process.exitCode).toBe(1)
+    })
+
+    it('reports an option that does not exist', async () => {
+      runCli(['login', '--client-id', 'abc'])
+      await flushActions()
+
+      expect(stderrSpy).toHaveBeenCalledWith('Unknown option `--clientId`\n')
+      expect(runLoginCommand).not.toHaveBeenCalled()
+      expect(process.exitCode).toBe(1)
+    })
+
+    it('runs logout and prints the result', async () => {
+      runCli(['logout'])
+      await flushActions()
+
+      expect(runLogoutCommand).toHaveBeenCalledWith()
+      expect(stdoutSpy).toHaveBeenCalledWith('Signed out.\n')
+      expect(process.exitCode).toBeUndefined()
+    })
+
+    it('rejects arguments after logout', async () => {
+      runCli(['logout', 'now'])
+      await flushActions()
+
+      expect(runLogoutCommand).not.toHaveBeenCalled()
+      expect(stderrSpy).toHaveBeenCalledWith('Unexpected argument "now".\n')
+      expect(process.exitCode).toBe(1)
+    })
+
+    it('reports a failed logout', async () => {
+      vi.mocked(runLogoutCommand).mockRejectedValue(new Error('EACCES'))
+
+      runCli(['logout'])
+      await flushActions()
+
+      expect(stderrSpy).toHaveBeenCalledWith('EACCES\n')
+      expect(process.exitCode).toBe(1)
+    })
   })
 })

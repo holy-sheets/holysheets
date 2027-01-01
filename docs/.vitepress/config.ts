@@ -49,13 +49,18 @@ export default defineConfig({
             { text: 'Configuration', link: '/en/cli/configuration' },
             { text: 'Schema', link: '/en/cli/schema' },
             { text: 'Filters & Select', link: '/en/cli/filters-and-select' },
-            { text: 'Output', link: '/en/cli/output' }
+            { text: 'Output', link: '/en/cli/output' },
+            { text: 'Login', link: '/en/cli/login' }
           ]
         },
         {
           text: 'Guides',
           items: [
             { text: 'Public Mode', link: '/en/guides/public-mode' },
+            {
+              text: 'Creating Spreadsheets',
+              link: '/en/guides/creating-spreadsheets'
+            },
             { text: 'Creating Sheets', link: '/en/guides/creating-sheets' },
             { text: 'Inserting Data', link: '/en/guides/inserting-data' },
             { text: 'Finding Data', link: '/en/guides/finding-data' },

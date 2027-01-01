@@ -23,7 +23,12 @@ export default defineConfig({
     // reporters: ['html'],
     coverage: {
       include: ['src/**/*.{ts,js}'],
-      exclude: ['src/**/*.spec.ts', 'src/**/*.test-d.ts'],
+      exclude: [
+        'src/**/*.spec.ts',
+        'src/**/*.test-d.ts',
+        // Stand-ins that the specs run against.
+        'src/**/testing/**'
+      ],
       provider: 'v8' // For code coverage reports, optional
     }
   }

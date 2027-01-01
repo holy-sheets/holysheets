@@ -1,8 +1,11 @@
 import { describe, expectTypeOf, it } from 'vitest'
 import HolySheets, { DataTypes } from '@/index'
+import type { Auth } from 'googleapis'
 import type {
   CreatedSheet,
+  CreatedSpreadsheet,
   CreateSheetOptions,
+  CreateSpreadsheetOptions,
   HolySheetsCredentials,
   HolySheetsPublicTable,
   HolySheetsTable
@@ -110,6 +113,75 @@ describe('authenticated table', () => {
     void users.updateFirst({ where: { name: 'Ana' } })
     // @ts-expect-error findSlice without slice
     void users.findSlice({ where: { name: 'Ana' } })
+  })
+})
+
+describe('createSpreadsheet', () => {
+  it('resolves to the created spreadsheet', () => {
+    expectTypeOf(
+      HolySheets.createSpreadsheet({ auth, title: 'Shop' })
+    ).resolves.toEqualTypeOf<CreatedSpreadsheet>()
+    expectTypeOf(
+      HolySheets.createSpreadsheet({
+        auth,
+        title: 'Shop',
+        locale: 'pt_BR',
+        timeZone: 'America/Sao_Paulo',
+        sheets: [
+          { name: 'Users', headers: ['id', 'name'] },
+          { name: 'Log', rowCount: 100, columnCount: 5 }
+        ]
+      })
+    ).resolves.toEqualTypeOf<CreatedSpreadsheet>()
+    expectTypeOf<CreatedSpreadsheet['sheets']>().toEqualTypeOf<CreatedSheet[]>()
+    expectTypeOf<CreatedSpreadsheet['spreadsheetId']>().toBeString()
+  })
+
+  it('accepts sheets declared once with `as const`', () => {
+    const sheets = [{ name: 'Users', headers: ['id', 'name'] }] as const
+    expectTypeOf(
+      HolySheets.createSpreadsheet({ auth, title: 'Shop', sheets })
+    ).resolves.toEqualTypeOf<CreatedSpreadsheet>()
+  })
+
+  it('needs credentials, a title and named sheets', () => {
+    expectTypeOf<CreateSpreadsheetOptions>().toHaveProperty('auth')
+    // @ts-expect-error no credentials
+    void HolySheets.createSpreadsheet({ title: 'Shop' })
+    // @ts-expect-error no title
+    void HolySheets.createSpreadsheet({ auth })
+    // @ts-expect-error a sheet needs a name
+    void HolySheets.createSpreadsheet({ auth, title: 'x', sheets: [{}] })
+    // it belongs to HolySheets itself, not to a table
+    expectTypeOf(users).not.toHaveProperty('createSpreadsheet')
+  })
+
+  it('gives an ID that opens the new spreadsheet', async () => {
+    const { spreadsheetId } = await HolySheets.createSpreadsheet({
+      auth,
+      title: 'Shop'
+    })
+    expectTypeOf(
+      new HolySheets({ spreadsheetId, auth }).base<User>('Users')
+    ).toEqualTypeOf<HolySheetsTable<User>>()
+  })
+})
+
+describe('userAuth', () => {
+  it('gives credentials that every authenticated call accepts', () => {
+    expectTypeOf(HolySheets.userAuth()).toEqualTypeOf<Auth.OAuth2Client>()
+    expectTypeOf(
+      HolySheets.userAuth({ credentialsFile: './credentials.json' })
+    ).toEqualTypeOf<Auth.OAuth2Client>()
+    expectTypeOf(
+      new HolySheets<User>({ spreadsheetId: 'id', auth: HolySheets.userAuth() })
+    ).toEqualTypeOf<HolySheetsTable<User>>()
+    expectTypeOf(
+      HolySheets.createSpreadsheet({
+        auth: HolySheets.userAuth(),
+        title: 'Shop'
+      })
+    ).resolves.toEqualTypeOf<CreatedSpreadsheet>()
   })
 })
 

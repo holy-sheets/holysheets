@@ -2,6 +2,8 @@
 
 HolySheets! includes a command-line interface focused on **public read operations** from Google Sheets. No authentication is required — your spreadsheet only needs to be publicly accessible.
 
+The CLI also has [`login` and `logout`](./login.md), which save a Google sign-in for scripts that use the library. They do not change the read commands.
+
 ---
 
 ## Installation
