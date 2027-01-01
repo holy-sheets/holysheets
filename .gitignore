@@ -32,3 +32,8 @@ docs/.vitepress/cache/*
 
 coverage
 html
+
+# Local scratch and tool state
+tmp/
+docs/.vitepress/.temp/
+.claude/
