@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { DuplicatedHeaderError } from '@/errors/DuplicatedHeaderError'
+import { ErrorCodes } from '@/errors/ErrorCodes'
+import { HolySheetsError } from '@/errors/HolySheetsError'
 import { InvalidHeaderError } from '@/errors/InvalidHeaderError'
 import { SheetAlreadyExistsError } from '@/errors/SheetAlreadyExistsError'
 import { createSpreadsheet } from '@/services/google-sheets/createSpreadsheet'
@@ -309,8 +311,21 @@ describe('createSpreadsheet', () => {
     )
   })
 
+  it('fails when Google answers without the ID of the spreadsheet', async () => {
+    create.mockResolvedValue({
+      data: { spreadsheetUrl: 'https://docs.google.com/spreadsheets/d//edit' }
+    })
+
+    const failure = await createSpreadsheet({ auth, title: 'Tasks' }).catch(
+      (error: unknown) => error
+    )
+
+    expect(failure).toBeInstanceOf(HolySheetsError)
+    expect(failure).toMatchObject({ code: ErrorCodes.UNKNOWN_ERROR })
+  })
+
   it('uses the API client it is given', async () => {
-    const own = vi.fn().mockResolvedValue({ data: {} })
+    const own = vi.fn().mockResolvedValue({ data: { spreadsheetId: 'own-id' } })
 
     const created = await createSpreadsheet(
       { auth, title: 'Tasks', sheets: [{ name: 'Tasks', headers: ['id'] }] },
@@ -321,7 +336,7 @@ describe('createSpreadsheet', () => {
     expect(sheetsFactory).not.toHaveBeenCalled()
     // An answer without the fields that were asked for is not made up.
     expect(created).toEqual({
-      spreadsheetId: '',
+      spreadsheetId: 'own-id',
       url: '',
       title: 'Tasks',
       sheets: []

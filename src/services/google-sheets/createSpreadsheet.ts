@@ -1,5 +1,7 @@
 import { google, sheets_v4 } from 'googleapis'
 
+import { ErrorCodes } from '@/errors/ErrorCodes'
+import { HolySheetsError } from '@/errors/HolySheetsError'
 import { SheetAlreadyExistsError } from '@/errors/SheetAlreadyExistsError'
 import { normalizeHeaders } from '@/services/header/normalizeHeaders'
 import type {
@@ -19,6 +21,8 @@ const DEFAULT_COLUMN_COUNT = 26
  * compares names without regard to case, and so does this check.
  * @throws {InvalidHeaderError} If a header is empty.
  * @throws {DuplicatedHeaderError} If a sheet repeats a header.
+ * @throws {HolySheetsError} If Google answers without the ID of the new
+ * spreadsheet.
  */
 export async function createSpreadsheet(
   options: CreateSpreadsheetOptions,
@@ -88,8 +92,17 @@ export async function createSpreadsheet(
     fields: 'spreadsheetId,spreadsheetUrl,properties.title,sheets.properties'
   })
 
+  // Without its ID the spreadsheet cannot be opened again: say so now, not
+  // at the first read that fails.
+  if (!data.spreadsheetId) {
+    throw new HolySheetsError(
+      'Google did not return the ID of the spreadsheet it was asked to create.',
+      ErrorCodes.UNKNOWN_ERROR
+    )
+  }
+
   return {
-    spreadsheetId: data.spreadsheetId ?? '',
+    spreadsheetId: data.spreadsheetId,
     url: data.spreadsheetUrl ?? '',
     title: data.properties?.title ?? options.title,
     sheets: (data.sheets ?? []).map((sheet, index) => ({
