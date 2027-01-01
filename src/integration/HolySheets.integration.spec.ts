@@ -5,6 +5,7 @@ import { RecordNotFoundError } from '@/errors/RecordNotFoundError'
 import { SheetAlreadyExistsError } from '@/errors/SheetAlreadyExistsError'
 import { DuplicatedHeaderError } from '@/errors/DuplicatedHeaderError'
 import { NoHeadersError } from '@/errors/NoHeadersError'
+import { InvalidHeaderError } from '@/errors/InvalidHeaderError'
 
 /**
  * End-to-end tests for the authenticated mode.
@@ -15,7 +16,8 @@ import { NoHeadersError } from '@/errors/NoHeadersError'
  * trimming of trailing empty cells/rows, and row deletion by 0-based index.
  * It also adds sheets the way the real API does: titles are unique without
  * regard to case, cells outside the grid cannot be written, and a batch of
- * requests is applied entirely or not at all.
+ * requests is applied entirely or not at all. It creates spreadsheets too,
+ * with their sheets and first rows, or not at all.
  */
 
 interface FakeSheet {
@@ -93,6 +95,69 @@ const { spreadsheets, fakeApi } = vi.hoisted(() => {
 
   const fakeApi = {
     spreadsheets: {
+      create: async ({ requestBody }: { requestBody: any }) => {
+        const refuse = (message: string) =>
+          Object.assign(new Error(message), { status: 400 })
+        const requested: any[] = requestBody.sheets ?? [
+          { properties: { title: 'Sheet1' } }
+        ]
+        const created = new Map<string, FakeSheet>()
+        const taken = new Set<string>()
+        requested.forEach((sheet, index) => {
+          const title: string = sheet.properties?.title ?? `Sheet${index + 1}`
+          if (taken.has(title.toLowerCase())) {
+            throw refuse(
+              `Invalid sheets[${index}]: A sheet with the name "${title}" already exists.`
+            )
+          }
+          taken.add(title.toLowerCase())
+          const rowCount = sheet.properties?.gridProperties?.rowCount ?? 1000
+          const columnCount =
+            sheet.properties?.gridProperties?.columnCount ?? 26
+          const grid: string[][] = (sheet.data?.[0]?.rowData ?? []).map(
+            (row: any) =>
+              (row.values ?? []).map(
+                (cell: any) => cell.userEnteredValue?.stringValue ?? ''
+              )
+          )
+          if (
+            grid.length > rowCount ||
+            grid.some(row => row.length > columnCount)
+          ) {
+            throw refuse(
+              `Invalid sheets[${index}].data[0]: GridData does not fit the grid of the sheet.`
+            )
+          }
+          created.set(title, {
+            // The first sheet of a spreadsheet has the ID 0.
+            sheetId: index === 0 ? 0 : 1000 + index,
+            grid,
+            rowCount,
+            columnCount
+          })
+        })
+
+        const spreadsheetId = `created-${spreadsheets.size + 1}`
+        spreadsheets.set(spreadsheetId, created)
+        return {
+          data: {
+            spreadsheetId,
+            spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
+            properties: { title: requestBody.properties?.title ?? '' },
+            sheets: [...created].map(([title, sheet], index) => ({
+              properties: {
+                title,
+                sheetId: sheet.sheetId,
+                index,
+                gridProperties: {
+                  rowCount: sheet.rowCount,
+                  columnCount: sheet.columnCount
+                }
+              }
+            }))
+          }
+        }
+      },
       get: async ({ spreadsheetId }: { spreadsheetId: string }) => ({
         data: {
           sheets: [...(spreadsheets.get(spreadsheetId) ?? [])].map(
@@ -745,6 +810,169 @@ describe('HolySheets (authenticated) against an in-memory Sheets API', () => {
       expect(await db.base('Users').getHeaders()).toEqual([
         { header: 'email', column: 0 }
       ])
+    })
+  })
+
+  describe('creating spreadsheets', () => {
+    const auth = {} as any
+
+    it('creates a spreadsheet whose sheets are ready to insert into and read', async () => {
+      const created = await HolySheets.createSpreadsheet({
+        auth,
+        title: 'Shop',
+        sheets: [
+          { name: 'Users', headers: ['id', 'name', 'role'] },
+          { name: 'Orders', headers: ['id', 'total'] }
+        ]
+      })
+
+      expect(created).toEqual({
+        spreadsheetId: 'created-1',
+        url: 'https://docs.google.com/spreadsheets/d/created-1/edit',
+        title: 'Shop',
+        sheets: [
+          {
+            sheetId: expect.any(Number),
+            title: 'Users',
+            index: 0,
+            rowCount: 1000,
+            columnCount: 26,
+            headers: ['id', 'name', 'role']
+          },
+          {
+            sheetId: expect.any(Number),
+            title: 'Orders',
+            index: 1,
+            rowCount: 1000,
+            columnCount: 26,
+            headers: ['id', 'total']
+          }
+        ]
+      })
+      expect(tabsOf(created.spreadsheetId)).toEqual(['Users', 'Orders'])
+      expect(gridOf(created.spreadsheetId, 'Orders')).toEqual([['id', 'total']])
+
+      const users = new HolySheets({
+        spreadsheetId: created.spreadsheetId,
+        auth
+      }).base<User>('Users')
+      await users.insert({
+        data: [
+          { id: '1', name: 'Alice', role: 'admin' },
+          { id: '2', name: 'Bob', role: 'user' }
+        ]
+      })
+
+      expect(await users.findMany({ where: { role: 'user' } })).toEqual([
+        { id: '2', name: 'Bob', role: 'user' }
+      ])
+      expect(gridOf(created.spreadsheetId, 'Users')).toEqual([
+        ['id', 'name', 'role'],
+        ['1', 'Alice', 'admin'],
+        ['2', 'Bob', 'user']
+      ])
+    })
+
+    it('leaves other spreadsheets alone', async () => {
+      seed('book', 'Users', USERS)
+
+      const created = await HolySheets.createSpreadsheet({
+        auth,
+        title: 'Another',
+        sheets: [{ name: 'Users', headers: ['id'] }]
+      })
+
+      expect(created.spreadsheetId).not.toBe('book')
+      expect(gridOf('book', 'Users')).toEqual(USERS)
+      expect(await connect('book', 'Users').findMany()).toHaveLength(4)
+    })
+
+    it('reports the sheet Google makes when none is asked for', async () => {
+      const created = await HolySheets.createSpreadsheet({
+        auth,
+        title: 'Blank'
+      })
+
+      expect(created.sheets).toEqual([
+        {
+          sheetId: 0,
+          title: 'Sheet1',
+          index: 0,
+          rowCount: 1000,
+          columnCount: 26,
+          headers: []
+        }
+      ])
+      await expect(
+        connect(created.spreadsheetId, 'Sheet1').insert({ data: [{ id: '1' }] })
+      ).rejects.toBeInstanceOf(NoHeadersError)
+    })
+
+    it('lets more sheets be added to it afterwards', async () => {
+      const { spreadsheetId } = await HolySheets.createSpreadsheet({
+        auth,
+        title: 'Shop',
+        sheets: [{ name: 'Users', headers: ['id'] }]
+      })
+      const db = new HolySheets({ spreadsheetId, auth })
+
+      await db.createSheet('Orders', { headers: ['id', 'total'] })
+
+      expect(tabsOf(spreadsheetId)).toEqual(['Users', 'Orders'])
+      await expect(db.createSheet('users')).rejects.toBeInstanceOf(
+        SheetAlreadyExistsError
+      )
+    })
+
+    it('fits a header row wider than the default grid', async () => {
+      const headers = Array.from({ length: 30 }, (_, i) => `column_${i + 1}`)
+
+      const created = await HolySheets.createSpreadsheet({
+        auth,
+        title: 'Wide',
+        sheets: [{ name: 'Wide', headers, columnCount: 5 }]
+      })
+
+      expect(created.sheets[0].columnCount).toBe(30)
+      expect(gridOf(created.spreadsheetId, 'Wide')).toEqual([headers])
+    })
+
+    it('fits a header row wider than the grid that was asked for', async () => {
+      const created = await HolySheets.createSpreadsheet({
+        auth,
+        title: 'Narrow',
+        sheets: [
+          { name: 'Narrow', headers: ['a', 'b', 'c', 'd'], columnCount: 2 }
+        ]
+      })
+
+      expect(created.sheets[0].columnCount).toBe(4)
+      expect(gridOf(created.spreadsheetId, 'Narrow')).toEqual([
+        ['a', 'b', 'c', 'd']
+      ])
+    })
+
+    it.each([
+      [
+        'a sheet name used twice',
+        [{ name: 'Users' }, { name: 'users' }],
+        SheetAlreadyExistsError
+      ],
+      [
+        'a repeated header',
+        [{ name: 'Users', headers: ['id', 'id'] }],
+        DuplicatedHeaderError
+      ],
+      [
+        'an empty header',
+        [{ name: 'Users', headers: ['id', ''] }],
+        InvalidHeaderError
+      ]
+    ])('creates nothing when given %s', async (_, sheets, error) => {
+      await expect(
+        HolySheets.createSpreadsheet({ auth, title: 'Shop', sheets })
+      ).rejects.toBeInstanceOf(error)
+      expect(spreadsheets.size).toBe(0)
     })
   })
 })

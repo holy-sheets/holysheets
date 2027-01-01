@@ -5,6 +5,12 @@ import type {
   CreatedSheet,
   CreateSheetOptions
 } from '@/types/CreateSheet.types'
+import type {
+  CreatedSpreadsheet,
+  CreateSpreadsheetOptions
+} from '@/types/CreateSpreadsheet.types'
+import type { UserAuthOptions } from '@/auth/userAuth'
+import type { Auth } from 'googleapis'
 import type { SheetsAdapterService } from '@/types/SheetsAdapterService'
 import type {
   InsertOperationOptions,
@@ -338,4 +344,16 @@ export interface HolySheetsConstructor {
   public: <RecordType extends object = AnyRecord>(
     credentials: HolySheetsPublicCredentials
   ) => HolySheetsPublicTable<RecordType>
+  /**
+   * Creates a spreadsheet file, with its sheets and their header rows, in the
+   * Drive of the account `auth` belongs to.
+   */
+  createSpreadsheet: (
+    options: CreateSpreadsheetOptions
+  ) => Promise<CreatedSpreadsheet>
+  /**
+   * Credentials of the person who ran `holysheets login` on this machine, to
+   * pass as `auth`.
+   */
+  userAuth: (options?: UserAuthOptions) => Auth.OAuth2Client
 }

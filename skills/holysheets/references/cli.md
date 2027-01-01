@@ -1,7 +1,8 @@
 # holysheets CLI reference
 
 The CLI reads public Google Sheets. It cannot write and cannot read private
-sheets. The everyday workflow is in `SKILL.md`; this file covers the rest.
+sheets. Two more commands, `login` and `logout`, save and remove a Google
+sign-in that the library uses. The everyday workflow is in `SKILL.md`; this file covers the rest.
 
 ## Contents
 
@@ -11,6 +12,7 @@ sheets. The everyday workflow is in `SKILL.md`; this file covers the rest.
 - [Config file](#config-file)
 - [Header on another row](#header-on-another-row)
 - [Output formats](#output-formats)
+- [login and logout](#login-and-logout)
 
 ## Command forms
 
@@ -131,3 +133,49 @@ probably on another row.
 | `csv`    | A header line and one line per record    | Spreadsheets and other tools |
 
 A single-record operation that matches nothing prints `null`.
+
+## login and logout
+
+`login` signs the user in to Google through their browser and saves the
+sign-in for the library (`HolySheets.userAuth()`). It does not change the read
+commands, which stay public-only. What the user has to prepare, and when to ask
+for it, is in [library.md](library.md#sign-in-as-the-user); this section is the
+command itself.
+
+```bash
+npx -y holysheets@latest login --client-file <path> [--scope <scope>]... \
+  [--port <number>] [--timeout <seconds>] [--no-browser]
+npx -y holysheets@latest logout
+```
+
+| Flag                   | Default       | Meaning                                                          |
+| ---------------------- | ------------- | ---------------------------------------------------------------- |
+| `--client-file <path>` |               | JSON of an OAuth client of type "Desktop app" from Google Cloud. |
+| `--scope <scope>`      | `drive.file`  | Access to ask for. Repeatable. Short names work: `spreadsheets`. |
+| `--port <number>`      | any free port | Local port that receives Google's answer.                        |
+| `--timeout <seconds>`  | `300`         | How long to wait for the person in the browser.                  |
+| `--no-browser`         |               | Print the sign-in address instead of opening a browser.          |
+
+The command prints the address and its progress on stderr, waits, and ends
+with one line on stdout: `Signed in. The sign-in was saved to <path>`. On
+failure it exits with code 1 and a message such as `The sign-in was cancelled
+in the browser.` or `The sign-in was not finished within 300 seconds.`
+
+- **It needs holysheets 2.7.0 or later.** An older version does not know the
+  command: it prints nothing and exits with code 0, so no output at all means
+  "upgrade". From 2.7.0 on, a command that does not exist is an error.
+- **`--client-file` is required for now**, since the package has no OAuth
+  client of its own yet. Without it the answer is
+  `There is no Google OAuth client to sign in with.` The client can also come
+  from `HOLYSHEETS_OAUTH_CLIENT_ID` and `HOLYSHEETS_OAUTH_CLIENT_SECRET`.
+- It waits for a person, so it outlives a short command timeout. Ask the user
+  to run it, or give it at least the `--timeout` it was started with. With
+  nobody there to click, do not start it.
+- The browser must be on the machine that runs the command.
+- The sign-in is saved to `~/.config/holysheets/credentials.json`
+  (`%APPDATA%\holysheets\credentials.json` on Windows), or to the path in
+  `HOLYSHEETS_CREDENTIALS_FILE`. It holds a refresh token: do not read or print
+  it. If the file cannot be written, `login` says so before opening the
+  browser.
+- `logout` revokes the access at Google and removes the file. It leaves alone
+  a file that is not a sign-in saved by holysheets, and says so.

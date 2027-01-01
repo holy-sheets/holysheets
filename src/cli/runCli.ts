@@ -1,12 +1,15 @@
 import { CAC, Command, cac } from 'cac'
 
 import packageJson from '../../package.json'
+import { runLoginCommand } from '@/cli/commands/runLoginCommand'
+import { runLogoutCommand } from '@/cli/commands/runLogoutCommand'
 import { runReadCommand } from '@/cli/commands/runReadCommand'
 import { readCliConfig } from '@/cli/config/readCliConfig'
 import { CliError } from '@/cli/errors/CliError'
 import { normalizeReadCommand } from '@/cli/normalize/normalizeReadCommand'
 import { serializeOutput } from '@/cli/output/serializeOutput'
 import { writeOutput } from '@/cli/output/writeOutput'
+import { parseLoginFlags } from '@/cli/parse/parseLoginFlags'
 import { parseReadFlags } from '@/cli/parse/parseReadFlags'
 import { ReadOperation } from '@/cli/types'
 
@@ -111,6 +114,27 @@ async function executeReadFromCli(
   }
 }
 
+async function executeLoginFromCli(argv: string[]) {
+  try {
+    const flags = parseLoginFlags(readTailArgs(argv, ['login']))
+    process.stdout.write(`${await runLoginCommand(flags)}\n`)
+  } catch (error) {
+    handleCliError(error)
+  }
+}
+
+async function executeLogoutFromCli(argv: string[]) {
+  try {
+    const extra = readTailArgs(argv, ['logout'])
+    if (extra.length > 0) {
+      throw new CliError(`Unexpected argument "${extra[0]}".`)
+    }
+    process.stdout.write(`${await runLogoutCommand()}\n`)
+  } catch (error) {
+    handleCliError(error)
+  }
+}
+
 export function runCli(argv: string[]) {
   const cli: CAC = cac('holysheets')
   cli.version(packageJson.version)
@@ -147,9 +171,66 @@ export function runCli(argv: string[]) {
     )
   })
 
-  cli.help()
+  cli
+    .command(
+      'login',
+      'Sign in to Google, so that scripts on this machine can create and edit your spreadsheets'
+    )
+    .option(
+      '--client-file <path>',
+      'OAuth client (type "Desktop app") JSON file downloaded from Google Cloud'
+    )
+    .option(
+      '--scope <scope>',
+      'Access to ask for (repeatable; default: drive.file)'
+    )
+    .option(
+      '--port <number>',
+      'Local port that receives the sign-in (default: any free port)'
+    )
+    .option(
+      '--timeout <seconds>',
+      'How long to wait for the sign-in (default: 300)'
+    )
+    .option(
+      '--no-browser',
+      'Print the sign-in address instead of opening a browser'
+    )
+    .action(() => {
+      void executeLoginFromCli(argv)
+    })
+
+  cli
+    .command('logout', 'Remove the saved Google sign-in and revoke its access')
+    .action(() => {
+      void executeLogoutFromCli(argv)
+    })
+
+  // cac prints "(default: true)" after every --no-* option, which reads as
+  // the opposite of what the option does.
+  cli.help(sections =>
+    sections.map(section => ({
+      ...section,
+      body: section.body.replace(/ \(default: true\)/g, '')
+    }))
+  )
   try {
     cli.parse(['node', 'holysheets', ...argv])
+
+    const { help, version } = cli.options as {
+      help?: boolean
+      version?: boolean
+    }
+    if (cli.matchedCommand === undefined && !help && !version) {
+      // A command that does not exist is an error, not a quiet success: a
+      // mistyped "login" would otherwise look as if it had worked.
+      if (cli.args.length > 0) {
+        throw new CliError(
+          `Unknown command "${cli.args[0]}". Run "holysheets --help" to see the commands.`
+        )
+      }
+      cli.outputHelp()
+    }
   } catch (error) {
     handleCliError(error)
   }

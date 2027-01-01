@@ -6,8 +6,7 @@ import { SheetsAdapterService } from '@/types/SheetsAdapterService'
 import { GoogleSheetsAdapter } from '@/services/google-sheets/adapter/GoogleSheetsAdapter'
 import { HeaderColumn } from '@/services/header/HeaderService.types'
 import { CreatedSheet, CreateSheetOptions } from '@/types/CreateSheet.types'
-import { InvalidHeaderError } from '@/errors/InvalidHeaderError'
-import { DuplicatedHeaderError } from '@/errors/DuplicatedHeaderError'
+import { normalizeHeaders } from '@/services/header/normalizeHeaders'
 
 export interface HolySheetsBaseOptions {
   headerRow?: number
@@ -57,19 +56,7 @@ export class HolySheetsBase<
     name: string,
     options: CreateSheetOptions = {}
   ): Promise<CreatedSheet> {
-    // The same rules getHeaders() applies when it reads a header row, so a
-    // sheet created here can always be read back.
-    const headers = (options.headers ?? []).map(header => header.trim())
-    const seen = new Set<string>()
-    for (const header of headers) {
-      if (header === '') {
-        throw new InvalidHeaderError(name)
-      }
-      if (seen.has(header)) {
-        throw new DuplicatedHeaderError(name, header)
-      }
-      seen.add(header)
-    }
+    const headers = normalizeHeaders(name, options.headers)
 
     const properties = await this.sheets.addSheet({
       title: name,

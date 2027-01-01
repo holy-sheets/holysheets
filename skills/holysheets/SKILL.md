@@ -1,6 +1,6 @@
 ---
 name: holysheets
-description: Read and edit Google Sheets as database tables with the holysheets npm package. Its CLI queries any publicly shared Google Sheet with filters and no credentials (`npx holysheets read ...`); its TypeScript/JavaScript library adds Prisma-style find, insert, update and delete, and can create a tab with its columns. Use this skill whenever the user gives a Google Sheets link or spreadsheet ID and wants rows looked up, filtered, counted, summarized or exported to JSON or CSV; whenever code imports or mentions `holysheets`; and whenever someone wants a Google Sheet to act as a small database, CMS or data source for a Node app, even if they never name the package.
+description: Read and edit Google Sheets as database tables with the holysheets npm package. Its CLI queries any publicly shared Google Sheet with filters and no credentials (`npx holysheets read ...`); its TypeScript/JavaScript library adds Prisma-style find, insert, update and delete, and can create a spreadsheet or a tab with its columns. Use this skill whenever the user gives a Google Sheets link or spreadsheet ID and wants rows looked up, filtered, counted, summarized or exported to JSON or CSV; whenever code imports or mentions `holysheets`; whenever someone wants a new Google Sheet created to hold data; and whenever someone wants a Google Sheet to act as a small database, CMS or data source for a Node app, even if they never name the package.
 ---
 
 # HolySheets
@@ -16,9 +16,11 @@ columns and every row below it is a record.
 | Read a public sheet from application code                          | `HolySheets.public()`                 |
 | Insert, update, delete or clear rows, or read a private sheet      | The library with a Google auth client |
 | Create a new tab with its columns                                  | The library with a Google auth client |
+| Create a new spreadsheet in the user's own Drive                   | The library, signed in as the user    |
 
-The CLI is read-only and only reaches public sheets. When the task needs writes
-or a private sheet, skip to [Write code with the library](#write-code-with-the-library).
+The CLI's read commands only reach public sheets, and nothing in the CLI
+writes to a sheet. When the task needs writes, a private sheet or a new
+spreadsheet, skip to [Write code with the library](#write-code-with-the-library).
 
 ## Query a public sheet from the shell
 
@@ -212,10 +214,69 @@ const dragons = await pokemon.findMany({
 - **A table must exist before rows go in.** `insert` fails on a tab that has
   no header row. To start a new table, call
   `createSheet('Users', { headers: ['id', 'name'] })` (2.6.0 or later)
-  and then `.base('Users')`. The spreadsheet file itself must already exist
-  and be shared with the credentials as Editor: the library cannot create or
-  share it, so ask the user to do that first.
+  and then `.base('Users')`.
+- **There may be no spreadsheet yet.** `HolySheets.createSpreadsheet` (2.7.0
+  or later) creates the file together with its tabs and header rows. It needs
+  the user signed in to Google, which is their step to take, not yours: see
+  [Start from nothing](#start-from-nothing) below.
 - **Writes need authentication** and are immediate: there is no transaction and
   no undo. Prefer the `Unique` variants (`updateUniqueOrThrow`,
   `deleteUniqueOrThrow`) when the intent is to change one row. They refuse to
   act when the filter matches several rows.
+
+### Start from nothing
+
+When the user wants a new spreadsheet, the code signs in as them and creates it
+in their own Drive. Two things have to come from the user first, and neither is
+yours to do for them:
+
+- **An OAuth client of their own**, of type "Desktop app", from a Google Cloud
+  project. holysheets does not ship one yet, so without it `login` always stops
+  with `There is no Google OAuth client to sign in with.` Say this up front: it
+  is the slow part. The steps to relay are under
+  [Sign in as the user](references/library.md#sign-in-as-the-user).
+- **A sign-in in their browser**, with that client.
+
+```bash
+npx -y holysheets@latest login --client-file <path to the client's JSON file>
+```
+
+The command opens Google's consent page and waits, for up to five minutes,
+until they allow the access. Ask the user to run it in their own terminal, or
+run it yourself with a timeout that long and tell them a browser tab is waiting
+for them. With nobody there to click, do not start it. It saves the sign-in on
+the machine; never read, print or copy that file.
+
+```js
+import HolySheets from 'holysheets'
+
+const auth = HolySheets.userAuth() // throws 01NOT_LOGGED_IN before a login
+
+const { spreadsheetId, url } = await HolySheets.createSpreadsheet({
+  auth,
+  title: 'Tasks',
+  sheets: [{ name: 'Tasks', headers: ['id', 'title', 'status'] }]
+})
+
+const tasks = new HolySheets({ spreadsheetId, auth }).base('Tasks')
+await tasks.insert({
+  data: [{ id: '1', title: 'Write the docs', status: 'todo' }]
+})
+```
+
+- **Every call creates another file**, even with the same title, and a
+  spreadsheet cannot be looked up by its title afterwards. A script that may
+  run twice has to save the `spreadsheetId` as soon as it has one and reuse it:
+  copy the pattern under
+  [Create a spreadsheet](references/library.md#create-a-spreadsheet). Give the
+  user the `url`.
+- **The sign-in can stop working after seven days.** Google ends the sign-ins
+  of a Cloud project that is still in "Testing", which is what a client the
+  user has just made is. Running `login` again is the fix, so the user should
+  keep the client's JSON file.
+- **This sign-in reaches only the spreadsheets it created.** Opening any other
+  spreadsheet with it fails, the user's own included. For those, use a public
+  reader, a service account, or `login --scope spreadsheets`.
+- **All of this needs 2.7.0 or later.** On an older version
+  `HolySheets.createSpreadsheet` and `HolySheets.userAuth` are not functions,
+  and `npx holysheets login` prints nothing at all.

@@ -85,4 +85,4 @@ try {
 
 ## What it does not do
 
-`createSheet` works inside a spreadsheet that already exists and that the credentials can edit. Creating the spreadsheet file and sharing it are done in Google Sheets.
+`createSheet` works inside a spreadsheet that already exists and that the credentials can edit. To create the spreadsheet file itself, use [`createSpreadsheet`](./creating-spreadsheets.md). Sharing a spreadsheet is done in Google Sheets.
